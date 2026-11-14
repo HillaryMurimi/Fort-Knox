@@ -397,3 +397,8 @@ Renewal evidence coverage follows the real signed-webhook/transaction writer int
 ## M2 historical subscription evidence acceptance (2026-11-06)
 
 `revenue-history.test.ts` verifies exact large-money bridges, cohort denominators/caps, currencies, Nairobi boundaries and fail-closed periods. `subscription-movement.e2e.test.ts` uses a real ephemeral replica set for event replay, concurrent expiry, immutable storage, cross-organization/missing proof rejection, transactional audit rollback, stale expiry, cancellation and legacy/late evidence. Real signed onboarding webhook tests assert activation and renewal ledger rows. Revenue HTTP tests cover admin-only access, no-store/audit, feature-off, validation and demo exclusion. Frontend tests cover unknown values, exact amounts and escaped source content. `verify:sales-demo` exercises empty and populated history, retention, source dialog/focus and 320/390/834/1440 light/dark widths against the real test API. Static release certification includes all history routes. Local/hosted results must be recorded on the exact implementation SHA; these tests never certify live provider completeness or authorize deployments/outbound.
+
+
+## M3 evidence-bound internal reviews (2026-11-12)
+
+Revenue-review unit and replica-set tests cover exact-money/source qualification, actor/feature/identity isolation, replay, stale/tampered/expired evidence, audit rollback and forbidden outreach tools. The full sales browser verifier uses a private test-only model/worker IPC journey for source inspection, review and both-theme responsive checks, with outbound sends forbidden. See [Revenue agent reviews](REVENUE_AGENT_REVIEWS.md) for the implemented contract and remaining boundaries.

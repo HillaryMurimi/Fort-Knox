@@ -711,3 +711,8 @@ Renewal evidence (2026-11-05): SubscriptionInvoice.originContractId is an option
 ## SubscriptionMovement (M2, 2026-11-06)
 
 Append-only organization-owned analytical billing evidence: subscription, sequence/previousEventId, currency, effectiveAt/recordedAt, previousMinor/newMinor decimal strings, paidThrough and protected invoice/contract/billing/webhook/actor references. Source key and subscription+sequence have separate unique indexes; reporting and organization/effective-date indexes bound read patterns. API/worker transaction and audit commit with invoice/access state. No update/delete API, TTL or historical backfill. Reporting takes a consistent replica-set snapshot and fails closed on source limits or missing history. Install with `sales:create-indexes` before new financial writers; no owner database migration was run. See [event and cohort contract](SUBSCRIPTION_REVENUE_HISTORY.md).
+
+
+## M3 evidence-bound internal reviews (2026-11-12)
+
+SalesAgentRun adds optional revenueSelection, revenueEvidence and revenueEvidenceHash; two agent keys and the REVENUE_REVIEW tool extend existing enums. Existing command/approval-generation/Job indexes apply. No new collections/indexes, migration or historical finance mutation. See [Revenue agent reviews](REVENUE_AGENT_REVIEWS.md) for the implemented contract and remaining boundaries.

@@ -33,6 +33,10 @@ interface InvoiceEvidence {
 const safeMinor = (n: unknown) =>
   typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
 export const RevenueHistoryRepository = {
+  currentSubscription(organizationId: string, subscriptionId: string) {
+    return OrganizationSubscription.findOne({ _id: subscriptionId, organizationId, provider: 'PAYSTACK' })
+      .select('_id status currentPeriodEnd metadata.commercialSnapshot').lean();
+  },
   async load(currency: string, now: Date) {
     const session = await mongoose.startSession();
     try {

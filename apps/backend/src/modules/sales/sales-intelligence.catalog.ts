@@ -56,7 +56,7 @@ export const salesIntelligence: readonly SalesInsight[] = Object.freeze([
     principle: 'Identify the weakest measured funnel transition before recommending an experiment.',
     application: 'Use cohort-aligned, verified CRM and payment evidence; recommend approval-gated experiments only.',
     status: 'RESEARCHED',
-    agents: ['CRM_INTELLIGENCE', 'FOLLOW_UP', 'ONBOARDING_SUCCESS'],
+    agents: ['CRM_INTELLIGENCE', 'FOLLOW_UP', 'ONBOARDING_SUCCESS', 'REVENUE_SUPERVISOR', 'RETENTION_EXPERIENCE'],
     limitations: 'Do not infer conversion rates from non-cohort-aligned snapshots.',
   },
   {
@@ -67,7 +67,7 @@ export const salesIntelligence: readonly SalesInsight[] = Object.freeze([
     principle: 'Treat the first sale as the beginning of customer lifetime value, not the end.',
     application: 'Prioritize payment-verified activation, first value, adoption and retention over activity counts.',
     status: 'RESEARCHED',
-    agents: ['ONBOARDING_SUCCESS', 'CRM_INTELLIGENCE', 'FOLLOW_UP'],
+    agents: ['ONBOARDING_SUCCESS', 'CRM_INTELLIGENCE', 'FOLLOW_UP', 'REVENUE_SUPERVISOR', 'RETENTION_EXPERIENCE'],
     limitations: 'Premium brand examples do not establish pricing or retention benchmarks for this SaaS.',
   },
   {

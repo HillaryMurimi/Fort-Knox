@@ -716,3 +716,8 @@ New contract-based renewal invoices expose optional originContractId through the
 ## Revenue history extensions (2026-11-06)
 
 The existing `/api/v1/sales/success/revenue` adds GET `/history` (from/to YYYY-MM, max twelve Nairobi months, currency), GET `/movements` (currency, page, optional organizationId, twenty per page) and GET `/movements/:movementId`. Real platform admin + SALES_ANALYTICS required; audited no-store responses and live-dataset scope. Historical monetary values are exact strings or null with completeness reasons; retention definitions and reconciliation limits are explicit. Source drill-down never returns raw provider payloads/credentials. No financial mutation endpoint. See [history contract](SUBSCRIPTION_REVENUE_HISTORY.md); generated OpenAPI includes all three routes.
+
+
+## M3 evidence-bound internal reviews (2026-11-12)
+
+POST /sales/success/agent-runs accepts REVENUE_SUPERVISOR or RETENTION_EXPERIENCE with required revenueSelection month/currency. These admin-only tasks require SALES_ANALYTICS and qualified closed-period history; other agents reject financial selection. Existing review records an internal decision only. Run/source reads are audited and no-store. See [Revenue agent reviews](REVENUE_AGENT_REVIEWS.md) for the implemented contract and remaining boundaries.

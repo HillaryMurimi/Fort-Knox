@@ -484,3 +484,8 @@ Assistance is a domain operation on existing PropertyOnboardingRequest, AgentApp
 ## Historical recurring revenue foundation (2026-11-06)
 
 Billing's immutable SubscriptionMovement collection feeds the existing sales Revenue read model. Paid settlement and lifecycle state changes append evidence and audit atomically; no duplicate analytics service or inferred catalog revenue is introduced. Historical bridges/cohorts derive from snapshot-consistent, bounded source reads in the existing sales repository. Future M3 consumers require reconciled complete periods and separate policy approval; this ledger conveys no payment/contact authority. Full semantics and rollout boundary: [Subscription revenue history](SUBSCRIPTION_REVENUE_HISTORY.md).
+
+
+## M3 evidence-bound internal reviews (2026-11-12)
+
+Revenue reviews reuse RevenueHistoryRepository/deriveRevenueHistory, SalesAgentRun/Approval and sales.agent.execute. No parallel analytics datastore or queue. An evidence hash binds financial/customer sources and exact proposal; generation and review recheck the source. Reviews have no downstream execution authority. See [Revenue agent reviews](REVENUE_AGENT_REVIEWS.md) for the implemented contract and remaining boundaries.

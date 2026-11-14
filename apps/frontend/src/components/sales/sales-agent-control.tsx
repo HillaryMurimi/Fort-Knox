@@ -2,13 +2,14 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { SalesResearchEvidence } from "./sales-research-evidence";
+import { SalesRevenueReviewEvidence } from './sales-revenue-review-evidence';
 import { useAuth } from "@/hooks/use-auth";
 import { Alert, Button, StatusBadge } from "@/components/ui";
 import {
   salesAgentClient as client,
   type AgentDefinition,
 } from "@/lib/data/sales-agents";
-const panel = "space-y-4 rounded-2xl border border-border bg-card p-5";
+const panel = "min-w-0 space-y-4 rounded-2xl border border-border bg-card p-5";
 const field =
   "mt-1 w-full rounded-lg border border-border bg-background p-2 text-sm";
 export function SalesAgentControl({ leadId }: { leadId?: string | undefined }) {
@@ -19,7 +20,7 @@ export function SalesAgentControl({ leadId }: { leadId?: string | undefined }) {
     !auth.isDevMode &&
     (admin || auth.memberships.some((m) => m.permissions.includes(p)));
   const accessKey =
-    auth.user?._id +
+    auth.user?._id + ':' + admin + ':' + auth.isDevMode +
     ":" +
     auth.memberships.map((m) => m.permissions.join(",")).join("|");
   const [page, setPage] = useState(1),
@@ -30,6 +31,8 @@ export function SalesAgentControl({ leadId }: { leadId?: string | undefined }) {
     queryKey: ["sales-agents", accessKey, "catalog"],
     queryFn: client.catalog,
     enabled: can("sales.agents.read"),
+    // Configuration can change in another control-plane view while this tab is unmounted.
+    refetchOnMount: "always",
   });
   const runs = useQuery({
     queryKey: ["sales-agents", accessKey, "runs", page],
@@ -126,6 +129,7 @@ export function SalesAgentControl({ leadId }: { leadId?: string | undefined }) {
                           ...(String(d.get('calendarStartsAt') ?? '').trim() ? { calendarWindow: { representativeId: String(d.get('calendarRepresentativeId')), startsAt: String(d.get('calendarStartsAt')), endsAt: String(d.get('calendarEndsAt')) } } : {}),
                           ...(String(d.get('campaignId') ?? '').trim() ? { campaignId: String(d.get('campaignId')).trim() } : {}),
                           commandId: crypto.randomUUID(),
+                          ...(['REVENUE_SUPERVISOR', 'RETENTION_EXPERIENCE'].includes(a.key) ? { revenueSelection: { month: String(d.get('revenueMonth')), currency: String(d.get('revenueCurrency')) } } : {}),
                         });
                         setSelected(run.id);
                       });
@@ -156,6 +160,7 @@ export function SalesAgentControl({ leadId }: { leadId?: string | undefined }) {
                       <input name="researchQuery" className={field} minLength={3} maxLength={300} placeholder="Rental property management companies in Kenya" />
                       <span className="mt-1 block text-xs text-muted-foreground">Uses the configured licensed connector. Do not include private contact details. Source excerpts are unverified evidence for review.</span>
                     </label>}
+                    {['REVENUE_SUPERVISOR', 'RETENTION_EXPERIENCE'].includes(a.key) && <fieldset className="min-w-0 space-y-3 rounded-lg border p-3"><legend className="text-sm">Verified revenue evidence</legend><label className="block text-sm">Closed Nairobi month<input name="revenueMonth" type="month" required className={field + ' min-w-0'} /></label><label className="block text-sm">Reporting currency<select name="revenueCurrency" required className={field}>{['KES', 'USD', 'NGN', 'GHS', 'ZAR'].map(c => <option key={c}>{c}</option>)}</select></label><p className="text-xs text-muted-foreground">Requires a reviewed organization link and complete movement history. Approval records internal review only. No outreach, billing change or autonomous intervention is authorized.</p></fieldset>}
                     {a.key === 'SALES_OUTREACH' && <label className="block text-sm">Optional approved email campaign ID<input name="campaignId" pattern="[a-fA-F0-9]{24}" className={field} placeholder="24-character campaign ID" /><span className="mt-1 block text-xs text-muted-foreground">With Autonomous Sales Email enabled, the agent selects an approved template for this customer. The server renders and queues it only after current consent, campaign and sender checks; no free-form generated text is sent.</span></label>}
                     {a.key === 'MEETING_COORDINATOR' && can('sales.meetings.create') && <fieldset className="min-w-0 space-y-2 rounded-lg border p-3"><legend className="text-sm">Optional actual calendar window</legend><label className="block text-sm">Representative ID<input name="calendarRepresentativeId" defaultValue={String(auth.user?._id ?? '')} pattern="[a-fA-F0-9]{24}" className={field}/></label><label className="block text-sm">Window starts (ISO time with offset)<input name="calendarStartsAt" className={field}/></label><label className="block text-sm">Window ends (ISO time with offset)<input name="calendarEndsAt" className={field}/></label><p className="text-xs">At most seven days. The coordinator checks the configured calendar and local holds; proposed slots still require human review and a fresh conflict check before booking.</p></fieldset>}
                     <Button
@@ -275,6 +280,7 @@ export function SalesAgentControl({ leadId }: { leadId?: string | undefined }) {
           )}
           <SalesResearchEvidence run={current.run} approval={current.approval} canImport={admin} busy={busy}
             onImport={(id, body) => act(async () => { await client.importResearch(id, body); await cache.invalidateQueries({ queryKey: ['sales-success'] }); })} />
+          {admin && <SalesRevenueReviewEvidence key={current.run._id} run={current.run} />}
           {current.approval && (
             <>
               <p className="text-xs">
@@ -301,7 +307,7 @@ export function SalesAgentControl({ leadId }: { leadId?: string | undefined }) {
                 >
                   <label className="block text-sm">
                     Decision
-                    <select name="decision" className={field}>
+                    <select name="decision" aria-label="Decision" className={field}>
                       {["APPROVE", "REJECT", "REQUEST_CHANGES", "CANCEL"].map(
                         (d) => (
                           <option key={d}>{d}</option>

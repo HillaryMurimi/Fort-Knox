@@ -515,10 +515,10 @@ describe.skipIf(!process.env.RUN_E2E)(
         }),
       ).rejects.toMatchObject({ code: "ORGANIZATION_ALREADY_LINKED" });
     });
-    it("reports all six agent integrations as unavailable without fake delivery", async () => {
+    it("reports all eight agent integrations as unavailable without fake delivery", async () => {
       const r = await call("get", "/agents");
       expect(r.status).toBe(200);
-      expect(r.body.data.agents).toHaveLength(6);
+      expect(r.body.data.agents).toHaveLength(8);
       expect(
         r.body.data.agents.every(
           (a: { executionEnabled: boolean }) => a.executionEnabled === false,

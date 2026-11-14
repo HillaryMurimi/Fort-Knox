@@ -4,7 +4,7 @@ Approved directive reconciled 2026-11-04. Delivery follows CODEX_FEATURE_DELIVER
 
 ## Existing capabilities to reuse
 
-The six-agent runtime already provides typed proposals, leased Jobs, retries, cost limits, cancellation, scoped context and exact approvals. Campaigns, referral attribution, verified lifecycle projections, controlled email/SMS/WhatsApp adapters, calendar commands and follow-up policies already exist. Approved-template autonomous email and internal onboarding assistance are implemented. Optional capabilities remain OFF until deliberately enabled. Platform Business Intelligence already exposes current subscription snapshots, verified invoice evidence, operational metrics, drill-downs and synthetic-data separation.
+The existing agent runtime provides typed proposals, leased Jobs, retries, cost limits, cancellation, scoped context and exact approvals. Campaigns, referral attribution, verified lifecycle projections, controlled email/SMS/WhatsApp adapters, calendar commands and follow-up policies already exist. Approved-template autonomous email and internal onboarding assistance are implemented. Optional capabilities remain OFF until deliberately enabled. Platform Business Intelligence already exposes current subscription snapshots, verified invoice evidence, operational metrics, drill-downs and synthetic-data separation.
 
 ## Reconciled milestones
 
@@ -37,3 +37,8 @@ Renewal continuation (2026-11-05): new contract renewals now retain a protected 
 ## M2 historical evidence foundation — 2026-11-06
 
 The ordered movement, monthly bridge, retention cohort, reconciliation and existing Revenue UI foundation is implemented; acceptance status is recorded in the completion report. See [Subscription revenue history](SUBSCRIPTION_REVENUE_HISTORY.md) for event semantics, exact-money invariants, historical evidence gaps and owner rollout actions. This supersedes earlier statements that all historical movement/retention calculations are unavailable: only complete verified periods qualify. Target attribution, revenue recognition and provider completeness remain uncertified. M3 must consume qualified ledger evidence and immutable source references, never infer financial triggers from current snapshots. No Supervisor/retention intervention or live contact is enabled. Next: review reconciliation with real provider evidence and define M3 proposal-only triggers plus permission/contact-policy acceptance before any autonomous activation.
+
+
+## M3 evidence-bound internal reviews (2026-11-12)
+
+M3 first increment adds administrator-only, evidence-bound Revenue Supervisor and Retention & Experience proposals to existing Jobs/approvals. Closed-month qualified ledger sources are rechecked before generation, publication and internal review; no contact or financial authority exists. Central workload/stage-recovery orchestration and policy acceptance remain open. See [Revenue agent reviews](REVENUE_AGENT_REVIEWS.md) for the implemented contract and remaining boundaries.

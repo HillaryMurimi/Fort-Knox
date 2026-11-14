@@ -47,3 +47,8 @@ Owner actions, in an approved environment:
 ## Validation
 
 Unit tests cover exact large amounts, Nairobi month/quarter/year boundaries, missing/invalid scopes and forecasts, and malformed quota input. Replica-set/HTTP tests cover billing proof, currency and demo isolation, duplicate receipts vs MRR, invalid snapshots, registration attribution, concurrent command idempotency, revision conflicts/audit, unavailable history, authentication, platform authority, step-up, feature-off and validation failures. Contract renewal tests follow signed webhook settlement into the revenue projection, including catalog changes, replay, immutability, cross-organization/unsigned/missing evidence rejection and transactional audit rollback. Frontend tests cover money precision, disabled/preview access, retry states, unavailable actuals, escaped content and request contracts. The sales browser journey creates and revises a target through real HTTP and checks four widths in light/dark themes; completion reports record actual executed outcomes.
+
+
+## M3 evidence-bound internal reviews (2026-11-12)
+
+The existing agent workspace now consumes qualified movement evidence for administrator-only internal Revenue Supervisor/Retention reviews. This does not change Revenue calculations, monetary attribution or provider completeness, and grants no contact or financial authority. See [Revenue agent reviews](REVENUE_AGENT_REVIEWS.md) for the implemented contract and remaining boundaries.

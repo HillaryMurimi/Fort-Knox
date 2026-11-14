@@ -25,6 +25,18 @@ MongoInstance.prototype.prepareCommandArgs = function () {
 const temporaryRoot = tmpdir();
 const children = [];
 const deliveredCodes = new Map();
+async function revenueFixture(child, type) {
+  const id = randomUUID();
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => { child.off('message', receive); reject(new Error('Private revenue fixture timed out')); }, 60000);
+    function receive(message) {
+      if (message?.type !== 'PCC_TEST_REVENUE_RESULT' || message.id !== id) return;
+      clearTimeout(timeout); child.off('message', receive);
+      if (message.error) reject(new Error(message.error)); else resolve(message);
+    }
+    child.on('message', receive); child.send({ type, id });
+  });
+}
 async function deliveredCode(channel) {
   const end = Date.now() + 5000;
   while (Date.now() < end) {
@@ -248,7 +260,7 @@ try {
   }
   await page.getByRole("button", { name: "AI Agents", exact: true }).click();
   await page.getByRole("heading", { name: "Lead Researcher", exact: true }).waitFor();
-  assert.equal(await page.getByText(/NOT CONFIGURED.*instructions v1/).count(), 6);
+  assert.equal(await page.getByText(/NOT CONFIGURED.*instructions v1/).count(), 8);
   await page.getByRole('button', { name: 'Campaigns', exact: true }).click();
   await page.getByLabel('Campaign name', { exact: true }).fill('Browser owner campaign');
   await page.getByLabel('Description', { exact: true }).fill('Controlled browser campaign for customer invitation verification.');
@@ -316,7 +328,7 @@ try {
       const id = new mongoose.Types.ObjectId(), invoice = new mongoose.Types.ObjectId(), proof = new mongoose.Types.ObjectId(), at = new Date(`2025-${month}-05T12:00:00Z`), reference = `browser-ledger-${sequence}`;
       await historyDb.collection('subscriptioninvoices').insertOne({ _id: invoice, organizationId: org, subscriptionId: sub, invoiceNumber: reference, currency: 'KES', provider: 'PAYSTACK', providerInvoiceId: reference, status: 'PAID', paidAt: at, totalMinor: Number(after), amountPaid: Number(after) / 100, commercialSnapshot: { monthlyMinor: Number(after), currency: 'KES' }, ...(sequence === 1 ? { contractId: contract } : { originContractId: contract }) });
       await historyDb.collection('billingevents').insertOne({ _id: proof, organizationId: org, provider: 'PAYSTACK', type: 'INVOICE_PAID', status: 'PROCESSED', externalReference: reference, payload: { authorization_code: 'never-return-this-test-secret' } });
-      await historyDb.collection('subscriptionmovements').insertOne({ _id: id, organizationId: org, subscriptionId: sub, sequence, kind, effectiveAt: at, recordedAt: at, currency: 'KES', previousMinor: before, newMinor: after, paidThrough: new Date('2025-04-01'), previousEventId: previousEvent, sourceKey: `paid:${invoice}`, sourceKind: 'VERIFIED_PAYMENT', sourceReference: reference, invoiceId: invoice, contractId: contract, billingEventId: proof, completeFromStart: true, gaps: [], dataset: 'LIVE' });
+      await historyDb.collection('subscriptionmovements').insertOne({ _id: id, organizationId: org, subscriptionId: sub, sequence, kind, effectiveAt: at, recordedAt: at, currency: 'KES', previousMinor: before, newMinor: after, paidThrough: new Date('2099-01-01'), previousEventId: previousEvent, sourceKey: `paid:${invoice}`, sourceKind: 'VERIFIED_PAYMENT', sourceReference: reference, invoiceId: invoice, contractId: contract, billingEventId: proof, completeFromStart: true, gaps: [], dataset: 'LIVE' });
       previousEvent = id;
     }
   } finally { await historyDb.close(); }
@@ -347,6 +359,40 @@ try {
       await page.screenshot({ path: temporaryRoot + `/pcc-revenue-${theme}-${width}.png`, fullPage: true });
     }
   }
+  await page.getByRole('button', { name: 'Campaigns', exact: true }).click();
+  // Real queue, leased worker and exact-evidence approval, with a private controlled model.
+  const revenuePrepared = await revenueFixture(api.child, 'PCC_TEST_REVENUE_PREPARE');
+  await page.getByRole('button', { name: 'AI Agents', exact: true }).click();
+  const retentionCard = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Retention & Experience Agent', exact: true }) });
+  await retentionCard.getByText('AVAILABLE · instructions v1', { exact: true }).waitFor();
+  await retentionCard.getByLabel('Customer ID', { exact: true }).fill(revenuePrepared.leadId);
+  await retentionCard.getByLabel('Task objective', { exact: true }).fill('Review verified cancellation internally without contacting the customer.');
+  await retentionCard.getByLabel('Closed Nairobi month', { exact: true }).fill('2026-07');
+  await retentionCard.getByRole('button', { name: 'Queue task', exact: true }).click();
+  await page.getByRole('heading', { name: 'Execution detail', exact: true }).waitFor();
+  await revenueFixture(api.child, 'PCC_TEST_REVENUE_WORK');
+  const reviewEvidence = page.getByRole('region', { name: 'Verified revenue review evidence', exact: true });
+  await reviewEvidence.waitFor();
+  await reviewEvidence.getByRole('button', { name: /Inspect movement/ }).first().click();
+  const reviewDialog = page.getByRole('dialog', { name: 'Revenue proposal source', exact: true });
+  await reviewDialog.getByText('Billing proof: PROCESSED', { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await reviewDialog.waitFor({ state: 'hidden' });
+  assert.equal(await reviewEvidence.getByRole('button', { name: /Inspect movement/ }).first().evaluate(e => e === document.activeElement), true, 'Revenue review source restores focus');
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate(t => { document.documentElement.classList.remove('light', 'dark'); document.documentElement.classList.add(t); }, theme);
+    for (const width of [320, 390, 834, 1440]) {
+      await page.setViewportSize({ width, height: 1000 });
+      await page.waitForTimeout(350);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'Agent evidence workspace fits ' + width);
+      await reviewEvidence.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: temporaryRoot + `/pcc-revenue-review-${theme}-${width}.png` });
+    }
+  }
+  await page.getByLabel('Decision', { exact: true }).selectOption('APPROVE');
+  await page.getByLabel('Review reason', { exact: true }).fill('Reviewed retained sources and internal-only purpose.');
+  await page.getByRole('button', { name: 'Record exact-payload decision', exact: true }).click();
+  await page.getByText(/Review: COMPLETED/).waitFor();
   await page.getByRole('button', { name: 'Campaigns', exact: true }).click();
   const fixtureDb = await mongoose.createConnection(mongo.getUri('sales-browser-test')).asPromise();
   try {
@@ -905,6 +951,7 @@ try {
     JSON.stringify({
       status: "PASSED",
       journeys: [
+        'verified revenue review: queued Job, retained source drill-down, exact-evidence internal approval and no outbound',
         'revenue target creation, exact stretch amounts, audited revision and unavailable historical MRR',
         "Control state transitions",
         "Fort Knox security and evidence",

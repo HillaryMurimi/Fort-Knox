@@ -1,5 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import { intelligenceGuidance } from "./sales-intelligence.catalog.js";
+import { AuthorizationService } from '../../core/authorization/authorization.service.js';
+import { loadRevenueReview, revenueDigest } from './sales-revenue-review.service.js';
+import { isRevenueAgent } from './sales-agent.schemas.js';
 import { Types, type PipelineStage } from "mongoose";
 import { env } from "../../config/env.js";
 import { AppError } from "../../core/errors/AppError.js";
@@ -58,6 +61,8 @@ export const payloadHash = (value: unknown) =>
 const taskPermission = (key: AgentKey) =>
   key === "ONBOARDING_SUCCESS" ? "sales.onboarding.read" : "sales.leads.read";
 const instructions: Record<AgentKey, string> = {
+  REVENUE_SUPERVISOR: 'Review the supplied qualified closed-month bridge and customer movement sources. Explain recorded changes, source limitations and one internal investigation priority. Use source IDs verbatim. Do not infer causes, forecasts, profitability or achieved growth. Only REVENUE_REVIEW is allowed. Propose no messaging, discounts, budget changes, billing changes or child-agent execution.',
+  RETENTION_EXPERIENCE: 'Review the still-current verified contraction or churn event. Propose an internal customer-experience investigation: distinguish the recorded event from unknown reasons, inspect available facts, identify missing evidence and a responsible human next step. Do not assume dissatisfaction or consent, invent urgency, draft outreach or promise recovery. Only REVENUE_REVIEW is allowed; no contact or billing authority exists.',
   LEAD_RESEARCHER:
     "Research customer fit using only supplied approved-source evidence. Never invent contacts, websites or portfolio counts. Explain unknown fields. Propose sourced leads or a research note.",
   SALES_OUTREACH:
@@ -80,6 +85,7 @@ export async function authorizeTask(
   leadId: string,
   key: AgentKey,
 ) {
+  if (isRevenueAgent(key)) { AuthorizationService.assertPlatformAdmin(auth); await assertSwitchEnabled('SALES_ANALYTICS'); }
   assertSuccessPermission(auth, "sales.agents.execute");
   assertSuccessPermission(auth, "sales.notes.read");
   assertSuccessPermission(auth, "sales.meetings.read");
@@ -115,6 +121,7 @@ export class SalesAgentService {
             "SALES_AI_RUNTIME",
             "SALES_OUTBOUND",
             "SALES_RESEARCH",
+            "SALES_ANALYTICS",
             ...agentKeys.map((k) => `SALES_AGENT_${k}`),
           ],
         },
@@ -137,10 +144,10 @@ export class SalesAgentService {
         outreach: salesDeliveryProvider('EMAIL') || salesDeliveryProvider('SMS') || salesDeliveryProvider('WHATSAPP') ? 'CONFIGURED_UNVERIFIED' : 'NOT_CONFIGURED',
         research: salesResearchProvider() ? 'CONFIGURED_UNVERIFIED' : 'NOT_CONFIGURED',
       },
-      agents: successAgents.map((definition) => {
+      agents: successAgents.filter(definition => auth.isPlatformAdmin || !isRevenueAgent(definition.key)).map((definition) => {
         const config = configs.find((c) => c.key === definition.key);
         const available = salesModelProvider().configured();
-        const agentEnabled = switches.some(
+        const agentEnabled = (!isRevenueAgent(definition.key) || switches.some(s => s.key === 'SALES_ANALYTICS' && s.enabled && s.mode === 'ON')) && switches.some(
           (s) =>
             s.key === `SALES_AGENT_${definition.key}` &&
             s.enabled &&
@@ -230,6 +237,7 @@ export class SalesAgentService {
   static async create(auth: AuthenticatedUser, raw: unknown, followUpId?: Types.ObjectId) {
     const input = agentTaskSchema.parse(raw);
     await authorizeTask(auth, input.leadId, input.agent);
+    if (isRevenueAgent(input.agent)) await loadRevenueReview(auth, input.leadId, input.agent, input.revenueSelection);
     if (followUpId) {
       if (input.agent !== 'FOLLOW_UP') throw new AppError(409, 'FOLLOWUP_AGENT_REQUIRED', 'Governed sequences use the fixed Follow-up Agent');
       await (await import('./sales-followup.service.js')).SalesFollowUpService.assertPreparation(followUpId, auth.userId, input.leadId, input.commandId);
@@ -346,6 +354,8 @@ export class SalesAgentService {
                 researchSources: 0,
                 researchHash: 0,
                 leaseOwner: 0,
+                revenueEvidence: 0,
+                revenueEvidenceHash: 0,
               },
             },
           ],
@@ -373,6 +383,7 @@ export class SalesAgentService {
         "AGENT_RUN_NOT_FOUND",
         "Execution not accessible",
       );
+    if (isRevenueAgent(run.agent)) { AuthorizationService.assertPlatformAdmin(auth); await assertSwitchEnabled('SALES_ANALYTICS'); }
     // Generated output may quote notes. Revalidate constituent permissions on every retrieval.
     assertSuccessPermission(auth, "sales.notes.read");
     assertSuccessPermission(auth, "sales.meetings.read");
@@ -392,6 +403,7 @@ export class SalesAgentService {
       taskPermission(run.agent),
     );
     const approval = await SalesAgentApproval.findOne({ runId: run._id }).sort({ generation: -1 }).lean();
+    if (isRevenueAgent(run.agent)) await audit(auth, 'sales.revenue.proposal.viewed', run._id, { evidenceHash: run.revenueEvidenceHash });
     if (run.researchExpiresAt && run.researchExpiresAt <= new Date()) {
       run.researchSources = undefined; run.output = undefined;
       if (approval) approval.payload = undefined;
@@ -462,7 +474,7 @@ export class SalesAgentService {
         ...(input.decision === "APPROVE" ? { expiresAt: { $gt: new Date() } } : {}),
         payloadHash: input.payloadHash,
       }).session(session);
-      if (!approval || payloadHash(approval.payload) !== input.payloadHash)
+      if (!approval)
         throw new AppError(
           409,
           "APPROVAL_CHANGED",
@@ -478,11 +490,25 @@ export class SalesAgentService {
           "AGENT_STATE_CHANGED",
           "Execution is no longer awaiting this proposal",
         );
+      const expectedHash = approval.tool === 'REVENUE_REVIEW'
+        ? payloadHash({ action: approval.payload, evidenceHash: run.revenueEvidenceHash })
+        : payloadHash(approval.payload);
+      if (expectedHash !== input.payloadHash) throw new AppError(409, 'APPROVAL_CHANGED', 'The exact proposal and its evidence must be reviewed again');
       if (run.campaignId && run.autonomousTemplateSelected !== false && input.decision === 'APPROVE') throw new AppError(409, 'AUTONOMOUS_TEMPLATE_ONLY', 'Template selection is resolved by the governed worker, not manual proposal approval');
       const actor = input.decision === 'APPROVE' ? await repository.principal(run.requestedBy) : null;
       if (actor) await authorizeTask(actor, String(run.leadId), run.agent);
       if (actor && run.followUpId) await (await import('./sales-followup.service.js')).SalesFollowUpService.assertPreparation(run.followUpId, actor.userId, String(run.leadId), run.commandId);
       if (actor && run.researchQuery) assertSuccessPermission(actor, 'sales.research.execute');
+      if (actor && isRevenueAgent(run.agent)) {
+        if (approval.tool !== 'REVENUE_REVIEW' || !run.revenueEvidenceHash || revenueDigest(run.revenueEvidence) !== run.revenueEvidenceHash)
+          throw new AppError(409, 'REVENUE_EVIDENCE_CHANGED', 'Regenerate the revenue proposal with retained evidence');
+        await assertSwitchEnabled('SALES_AI_RUNTIME'); await assertSwitchEnabled(`SALES_AGENT_${run.agent}`);
+        const config = await repository.config(run.agent);
+        if (!config?.enabled || config.paused) throw new AppError(409, 'AGENT_PAUSED', 'Origin agent is disabled or paused');
+        const current = await loadRevenueReview(actor, String(run.leadId), run.agent, { month: run.revenueSelection?.month, currency: run.revenueSelection?.currency });
+        if (current.hash !== run.revenueEvidenceHash) throw new AppError(409, 'REVENUE_EVIDENCE_CHANGED', 'Financial or customer evidence changed; regenerate and review');
+        approval.result = { internalReviewRecorded: true, evidenceHash: current.hash, recheckedAt: current.observedAt, dispatched: false, financialMutation: false };
+      }
       approval.status = (
         {
           APPROVE: "APPROVED",
@@ -495,6 +521,10 @@ export class SalesAgentService {
       approval.decisionAt = new Date();
       approval.decisionReason = input.reason;
       run.status = input.decision === "APPROVE" ? "COMPLETED" : "CANCELLED";
+      if (input.decision === 'APPROVE' && approval.tool === 'REVENUE_REVIEW') {
+        if (!isRevenueAgent(run.agent)) throw new AppError(403, 'AGENT_TOOL_DENIED', 'Revenue review is reserved for the financial agents');
+        approval.status = 'COMPLETED';
+      }
       if (input.decision === "APPROVE" && approval.tool === "CRM_NOTE") {
         if (!actor) throw new AppError(403, 'AGENT_ACTOR_REVOKED', 'Approval owner is not authorized');
         assertSuccessPermission(actor, "sales.notes.create");
@@ -539,6 +569,7 @@ export class SalesAgentService {
           payloadHash: input.payloadHash,
           tool: approval.tool,
           reason: input.reason,
+          ...(isRevenueAgent(run.agent) ? { evidenceHash: run.revenueEvidenceHash, internalReviewOnly: true } : {}),
         },
         session,
       );
@@ -637,6 +668,7 @@ export class SalesAgentService {
           "No model provider configured",
         );
       const view = await SalesSuccessService.view(auth, String(run.leadId));
+      const revenue = isRevenueAgent(run.agent) ? await loadRevenueReview(auth, String(run.leadId), run.agent, { month: run.revenueSelection?.month, currency: run.revenueSelection?.currency }) : undefined;
       const autoCampaign = run.campaignId ? await SalesCampaign.findById(run.campaignId) : null;
       if (run.campaignId) {
         await (await import('./sales-campaign.service.js')).assertCampaignActive(autoCampaign);
@@ -659,6 +691,7 @@ export class SalesAgentService {
             }
           : { basis: "UNKNOWN_UNIT_COUNT_NO_PRICE_PROMISE" };
       const context = {
+        ...(revenue ? { verifiedRevenueReview: revenue.snapshot } : {}),
         calendarAvailability: run.calendarWindow ? await (await import('./sales-calendar.service.js')).SalesCalendarService.availability(auth, String(run.leadId), { representativeId: run.calendarWindow.representativeId, startsAt: run.calendarWindow.startsAt, endsAt: run.calendarWindow.endsAt }) : { basis: 'NOT_CHECKED_NO_AVAILABLE_SLOT_CLAIM' },
         conversation: ['SALES_OUTREACH', 'FOLLOW_UP'].includes(run.agent)
           ? (await SalesConversationEntry.find({ leadId: run.leadId, contentExpiresAt: { $gt: new Date() }, redactedAt: { $exists: false }, ...((hasSuccessPermission(auth, 'sales.followups.read') && (!view.customer.organizationId || hasSuccessPermission(auth, 'sales.onboarding.read'))) ? {} : { followUpId: { $exists: false } }) }).sort({ occurredAt: -1, _id: -1 }).limit(5).lean()).map(entry => ({
@@ -887,6 +920,10 @@ export class SalesAgentService {
           "AGENT_PAUSED",
           "Agent was paused during execution",
         );
+      if (revenue) {
+        const current = await loadRevenueReview(currentActor, String(run.leadId), run.agent, { month: run.revenueSelection?.month, currency: run.revenueSelection?.currency });
+        if (current.hash !== revenue.hash) throw new AppError(409, 'REVENUE_EVIDENCE_CHANGED', 'Evidence changed while the proposal was generated');
+      }
       await salesTransaction(async (session) => {
         const updated = await SalesAgentRun.updateOne(
           { _id: run._id, status: "RUNNING", leaseOwner: owner },
@@ -894,6 +931,7 @@ export class SalesAgentService {
             $set: {
               status: "AWAITING_APPROVAL",
               output,
+              ...(revenue ? { revenueEvidence: revenue.snapshot, revenueEvidenceHash: revenue.hash } : {}),
               autonomousTemplateSelected: selectedAutonomousTemplate,
               contextOrganizationId: view.customer.organizationId ?? null,
               providerRequestId: result.requestId,
@@ -925,13 +963,13 @@ export class SalesAgentService {
               requestedBy: run.requestedBy,
               tool: output.action.tool,
               payload: output.action,
-              payloadHash: payloadHash(output.action),
+              payloadHash: revenue ? payloadHash({ action: output.action, evidenceHash: revenue.hash }) : payloadHash(output.action),
               status: "PENDING",
               requiredPermission:
-                output.action.tool === "CRM_NOTE"
+                output.action.tool === 'REVENUE_REVIEW' ? 'admin.manage' : output.action.tool === "CRM_NOTE"
                   ? "sales.notes.create"
                   : "sales.outreach.approve",
-              expiresAt: new Date(Date.now() + 7 * 86400000),
+              expiresAt: new Date(Date.now() + (revenue ? 1 : 7) * 86400000),
               risk: "HIGH",
             },
           },
@@ -953,6 +991,7 @@ export class SalesAgentService {
             inputTokens: result.inputTokens,
             outputTokens: result.outputTokens,
             providerRequestId: result.requestId,
+            ...(revenue ? { evidenceHash: revenue.hash, organizationId: revenue.snapshot.organizationId, month: revenue.snapshot.month, currency: revenue.snapshot.currency } : {}),
           },
           session,
         );
@@ -966,6 +1005,7 @@ export class SalesAgentService {
             ? "AI_TIMEOUT"
             : "AI_EXECUTION_FAILED";
       const blocked = [
+        'REVENUE_EVIDENCE_INCOMPLETE', 'REVENUE_EVIDENCE_CHANGED', 'REVENUE_IDENTITY_REQUIRED', 'REVENUE_TRIGGER_UNAVAILABLE', 'PLATFORM_ADMIN_REQUIRED',
         "AI_NOT_CONFIGURED",
         "RESEARCH_NOT_CONFIGURED",
         "RESEARCH_COST_POLICY_REQUIRED",

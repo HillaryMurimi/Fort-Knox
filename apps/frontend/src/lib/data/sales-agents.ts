@@ -22,6 +22,12 @@ export interface AgentDefinition {
   config: AgentConfiguration | null;
 }
 export interface AgentRun {
+  revenueEvidenceHash?: string;
+  revenueEvidence?: {
+    month: string; currency: string; organizationId: string; trigger: string;
+    providerCompleteness: string; stage: string; consent: string; requiredBeforeContact: string[];
+    sources: Array<{ id: string; kind: string; effectiveAt: string; previousMinor: string | null; newMinor: string }>;
+  };
   _id: string;
   agent: string;
   leadId: string;

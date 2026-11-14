@@ -416,3 +416,8 @@ The existing sales outreach/consent/review queue now supports optional Twilio SM
 Reserved sales.followups.read/manage grants are explicitly delegated and assignment-scoped. Linked customer evidence additionally requires sales.onboarding.read; preparation requires constituent notes, meetings, outreach and AI permissions. Policies require fresh dual-channel platform administrator review. See AI_SALES_CONTINUATION.md, Governed follow-up sequences, for the full contract.
 
 Onboarding assistance (2026-11-04): sales.assistance.manage is an explicitly delegated permission. Reads additionally require sales.onboarding.read and sales.notes.read within current assigned-customer scope. Mutations require case assignment or platform administration; representative assignment requires fresh dual-channel SUPER_ADMIN assurance and current recipient scope. Assistance completion has no authority to verify payments, activate subscriptions or mutate inventory.
+
+
+## M3 evidence-bound internal reviews (2026-11-12)
+
+Revenue Supervisor and Retention & Experience runs are restricted to real platform administrators plus SALES_ANALYTICS, not delegated CRM grants. Run/approval lists exclude financial tasks for delegates, including assigned leads. Exact fresh-admin approval records an internal review and cannot authorize outreach or billing. See [Revenue agent reviews](REVENUE_AGENT_REVIEWS.md) for the implemented contract and remaining boundaries.

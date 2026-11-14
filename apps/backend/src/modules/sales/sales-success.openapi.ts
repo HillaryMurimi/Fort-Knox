@@ -131,7 +131,7 @@ export const salesSuccessPaths = {
   },
   "/sales/success/agents": {
     get: operation(
-      "Read six agent definitions and truthful unavailable integration states",
+      "Read scoped agent definitions and truthful unavailable integration states; revenue agents are platform-admin only",
       undefined,
       [],
     ),

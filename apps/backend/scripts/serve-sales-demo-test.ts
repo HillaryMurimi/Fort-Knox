@@ -2,7 +2,8 @@
 import { PlatformSwitch } from "../src/database/models/PlatformSwitch.js";
 import { setOtpTestDelivery } from "../src/modules/auth/otp-delivery.js";
 import { setAdminMfaTestDelivery } from "../src/modules/auth/admin-mfa.service.js";
-import { contactsHash } from "../src/modules/auth/admin-security.js";
+import { contactsHash, hasDualAdminProof } from "../src/modules/auth/admin-security.js";
+import { RefreshSession } from "../src/database/models/RefreshSession.js";
 import { env } from "../src/config/env.js";
 import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
@@ -13,6 +14,13 @@ import { PlatformBrief } from "../src/database/models/PlatformBrief.js";
 import { Role } from "../src/database/models/Role.js";
 import { SYSTEM_ROLES } from "../src/modules/roles/role.catalog.js";
 import { setSalesDeliveryTestProvider } from '../src/integrations/notifications/sales-delivery.provider.js';
+import { setSalesModelTestProvider } from '../src/integrations/ai/sales-model.provider.js';
+import { SalesSuccessService } from '../src/modules/sales/sales-success.service.js';
+import { SalesAgentService } from '../src/modules/sales/sales-agent.service.js';
+import { JobService } from '../src/modules/jobs/job.service.js';
+import { Job } from '../src/database/models/Job.js';
+import { SalesAgentRun } from '../src/database/models/SalesAgent.js';
+import { revenueReviewFixture } from '../tests/helpers/revenue-review-fixture.js';
 if (env.NODE_ENV !== "test" || !process.env.PCC_SALES_TEST_PASSWORD)
   throw new Error("This server is strictly for isolated browser tests");
 await mongoose.connect(env.MONGODB_URI, { autoIndex: false });
@@ -81,6 +89,10 @@ for (const name of [
   "Organization",
   "OrganizationMembership",
   "SalesLead",
+  "SalesAgent",
+  "SalesAgentRun",
+  "SalesAgentApproval",
+  "Job",
   "SalesRevenueTarget",
   "SalesDemoSession",
   "SalesValueEvent",
@@ -97,6 +109,35 @@ for (const name of [
 const server = createApp().listen(env.PORT, "127.0.0.1", () =>
   process.stdout.write("SALES_TEST_SERVER_READY\n"),
 );
+// Private parent-process commands only; no HTTP endpoint or production provider override.
+let revenueFixtureLead: string | undefined;
+process.on('message', async (message: { type?: string; id?: string }) => {
+  if (!message.id || !['PCC_TEST_REVENUE_PREPARE', 'PCC_TEST_REVENUE_WORK'].includes(message.type ?? '')) return;
+  try {
+    if (message.type === 'PCC_TEST_REVENUE_WORK') {
+      if (!revenueFixtureLead) throw new Error('Prepare the private fixture first');
+      const run = await SalesAgentRun.findOne({ leadId: revenueFixtureLead, agent: 'RETENTION_EXPERIENCE', status: 'QUEUED' }).orFail();
+      // Isolate the intended synthetic task from unrelated jobs left by earlier browser stories.
+      await Job.updateOne({ type: 'sales.agent.execute', 'payload.runId': String(run._id), status: 'QUEUED' }, { $set: { priority: 1000 } });
+      await JobService.runDueJobs(1);
+      if ((await SalesAgentRun.findById(run._id))?.status !== 'AWAITING_APPROVAL') throw new Error('Revenue worker did not produce a reviewable proposal');
+      process.send?.({ type: 'PCC_TEST_REVENUE_RESULT', id: message.id });
+      return;
+    }
+    const user = await User.findOne({ email: 'platform-browser@example.test' }).orFail();
+    // Reuse the session established by real browser password + dual-channel step-up.
+    const proof = await RefreshSession.findOne({ userId: user._id, privileged: true, revokedAt: { $exists: false } }).sort({ createdAt: -1 }).orFail();
+    if (!proof.mfaVerifiedAt) throw new Error('Browser must complete administrator verification first');
+    const auth = { userId: user._id, sessionId: proof._id, isPlatformAdmin: true, adminDualChannel: hasDualAdminProof(proof), mfaVerifiedAt: proof.mfaVerifiedAt, memberships: [] };
+    const lead = await SalesSuccessService.create(auth, { name: 'Revenue browser review', email: 'revenue-browser@example.test', properties: 1, units: '50', challenge: 'Controlled internal review', source: 'Browser test' });
+    await revenueReviewFixture(lead.id, user._id);
+    revenueFixtureLead = lead.id;
+    for (const key of ['SALES_AI_RUNTIME', 'SALES_APPROVALS', 'SALES_AGENT_RETENTION_EXPERIENCE']) await PlatformSwitch.updateOne({ key }, { $set: { enabled: true, mode: 'ON' }, $setOnInsert: { kind: 'FEATURE', name: key, description: 'Private test only' } }, { upsert: true });
+    await SalesAgentService.configure(auth, 'RETENTION_EXPERIENCE', { revision: 0, enabled: true, paused: false, maxDailyRuns: 20, maxOutputTokens: 1500, maxDailyTokens: 1000000, dailyBudgetMicroUsd: 0 });
+    setSalesModelTestProvider({ configured: () => true, generate: async () => ({ output: { summary: 'Controlled internal cancellation review', evidence: ['Retained cancellation movement'], confidence: 'LOW', limitation: 'Cause and provider completeness are unknown.', action: { tool: 'REVENUE_REVIEW', reason: 'Verified cancellation', text: 'Investigate retained evidence internally; no contact or billing action.', subject: null, sourceUrls: [] } }, requestId: 'browser-revenue-review', model: 'controlled-test-only', inputTokens: 100, outputTokens: 100 }) });
+    process.send?.({ type: 'PCC_TEST_REVENUE_RESULT', id: message.id, leadId: lead.id });
+  } catch (error) { process.send?.({ type: 'PCC_TEST_REVENUE_RESULT', id: message.id, error: error instanceof Error ? error.message : 'Fixture failure' }); }
+});
 const stop = () => {
   server.close(() => {
     void mongoose.disconnect().finally(() => process.exit(0));

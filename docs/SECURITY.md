@@ -324,3 +324,8 @@ Onboarding assistance execution binds approved guidance to the organization obse
 ## Revenue intelligence boundary (2026-11-04)
 
 Revenue/target endpoints require real platform administrator authority and SALES_ANALYTICS; target writes additionally require fresh dual-channel assurance. Quotas are platform-owned planning records, not tenant-authorized financial controls. A unique actor/command index protects retries; optimistic revisions and audit snapshots are transactional. Frontend preview cannot query this API. No billing mutations, provider calls or outbound messages occur. See [SALES_REVENUE_INTELLIGENCE.md](SALES_REVENUE_INTELLIGENCE.md) for evidence exclusions and rollout requirements.
+
+
+## M3 evidence-bound internal reviews (2026-11-12)
+
+Financial agent output is isolated from delegated CRM notes/lists. Retained source hashes and live evidence are rechecked before internal approval; actor revocation, switch-off, paused agents, tampering, expiry and changed/incomplete evidence fail closed. Internal review of an opted-out customer never authorizes contact or changes consent. See [Revenue agent reviews](REVENUE_AGENT_REVIEWS.md) for the implemented contract and remaining boundaries.

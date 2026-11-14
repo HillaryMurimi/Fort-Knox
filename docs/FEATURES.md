@@ -505,3 +505,8 @@ Onboarding assistance now executes reviewed agent recommendations into existing 
 ## Revenue Command Center and planning targets (M2 first delivery)
 
 The real SUPER_ADMIN sales workspace includes evidence-qualified gross subscription cash, current MRR/ARR, CRM/agent outcomes and audited monthly/quarterly/annual quotas with base/3x/7x/10x levels. Forecasts are explicit administrator estimates. SALES_ANALYTICS remains OFF by default. Verified renewal links and immutable recurring movements now support evidence-qualified monthly bridges and activation cohorts in the same workspace. Missing legacy/provider history remains unavailable; provider completeness, recognized revenue and profitability are not certified. See [SUBSCRIPTION_REVENUE_HISTORY.md](SUBSCRIPTION_REVENUE_HISTORY.md). See [SALES_REVENUE_INTELLIGENCE.md](SALES_REVENUE_INTELLIGENCE.md).
+
+
+## M3 evidence-bound internal reviews (2026-11-12)
+
+Two administrator-only agents prepare internal revenue/retention reviews from qualified closed-month movement evidence. Exact-evidence approvals never create messages, notes visible to delegates, child jobs or financial mutations. Both agents remain OFF by default. See [Revenue agent reviews](REVENUE_AGENT_REVIEWS.md) for the implemented contract and remaining boundaries.

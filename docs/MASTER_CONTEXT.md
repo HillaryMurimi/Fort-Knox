@@ -607,3 +607,8 @@ Customer 360 follow-up policies reuse existing CRM, agent, outreach and durable 
 ## M2 historical subscription foundation (2026-11-06)
 
 Billing now records immutable verified subscription movements; the existing Revenue workspace derives exact monthly bridges and verified-activation retention cohorts, with read-only reconciliation and source drill-down. Missing history fails closed. M3 must use qualified event evidence and independent permission/contact-policy gates; no autonomous intervention or deployment is authorized. See [SUBSCRIPTION_REVENUE_HISTORY.md](SUBSCRIPTION_REVENUE_HISTORY.md) and the dated completion report for acceptance and owner actions.
+
+
+## M3 evidence-bound internal reviews (2026-11-12)
+
+M3 first increment extends the existing sales runtime with evidence-bound internal Revenue Supervisor/Retention reviews, reusing the M2 movement ledger. Customer contact and financial execution remain separately gated and unimplemented for these agents. See [Revenue agent reviews](REVENUE_AGENT_REVIEWS.md) for the implemented contract and remaining boundaries.

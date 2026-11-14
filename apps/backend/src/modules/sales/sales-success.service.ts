@@ -23,6 +23,7 @@ import { assertCustomerIdentityIndex } from "./sales-success-indexes.js";
 import { assertFreshAdmin } from '../auth/admin-security.js';
 import { redactSalesMeeting } from './sales-calendar.policy.js';
 import { signalSalesFollowUps } from './sales-followup.signal.js';
+import { isRevenueAgent } from './sales-agent.schemas.js';
 
 async function transaction<T>(work: (session: ClientSession) => Promise<T>) {
   const session = await mongoose.startSession();
@@ -65,6 +66,8 @@ function conflict(): never {
 }
 export { onboardingProgress } from "./sales-success.calculations.js";
 export const successAgents = [
+  { key: 'REVENUE_SUPERVISOR', name: 'Revenue Supervisor', purpose: 'Administrator-only review of verified closed-month movements; no execution authority' },
+  { key: 'RETENTION_EXPERIENCE', name: 'Retention & Experience Agent', purpose: 'Internal review of a verified contraction or churn event; never customer contact' },
   {
     key: "LEAD_RESEARCHER",
     name: "Lead Researcher",
@@ -496,6 +499,7 @@ export class SalesSuccessService {
       .object({ agent: z.enum(successAgents.map((a) => a.key)) })
       .strict()
       .parse(raw);
+    if (isRevenueAgent(agent)) AuthorizationService.assertPlatformAdmin(auth);
     assertSuccessPermission(auth, "sales.notes.read");
     assertSuccessPermission(auth, "sales.meetings.read");
     const result = await this.view(auth, id);

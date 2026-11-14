@@ -8,6 +8,8 @@ import {
   expect,
 } from "vitest";
 import { randomUUID } from "node:crypto";
+import { revenueReviewFixture } from '../helpers/revenue-review-fixture.js';
+import { isRevenueAgent } from '../../src/modules/sales/sales-agent.schemas.js';
 import mongoose, { Types } from "mongoose";
 import { MongoMemoryReplSet } from "mongodb-memory-server";
 import request from "supertest";
@@ -135,6 +137,7 @@ describe.skipIf(!process.env.RUN_E2E)(
         "SALES_AI_RUNTIME",
         "SALES_APPROVALS",
         "SALES_RESEARCH",
+        "SALES_ANALYTICS",
         ...agentKeys.map((k) => "SALES_AGENT_" + k),
       ])
         await PlatformSwitch.create({
@@ -168,6 +171,7 @@ describe.skipIf(!process.env.RUN_E2E)(
         leadId,
         objective: "Review customer needs and propose one next action",
         commandId,
+        ...(isRevenueAgent(key) ? { revenueSelection: { month: '2026-07', currency: 'KES' } } : {}),
       });
     }
 
@@ -187,6 +191,7 @@ describe.skipIf(!process.env.RUN_E2E)(
       "executes %s with a controlled provider, creates exact-payload approval and never sends",
       async (key) => {
         await configure(key);
+        if (isRevenueAgent(key)) await revenueReviewFixture(leadId, admin.userId);
         if (key === 'ONBOARDING_SUCCESS') {
           const org = await Organization.create({ name: 'Reviewed onboarding', slug: 'reviewed-onboarding' });
           await SalesLead.updateOne({ _id: leadId }, { $set: { organizationId: org._id } });

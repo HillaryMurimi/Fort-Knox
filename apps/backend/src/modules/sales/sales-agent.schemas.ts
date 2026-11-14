@@ -10,7 +10,14 @@ export const agentKeys = [
   "FOLLOW_UP",
   "ONBOARDING_SUCCESS",
   "CRM_INTELLIGENCE",
+  "REVENUE_SUPERVISOR",
+  "RETENTION_EXPERIENCE",
 ] as const;
+export const isRevenueAgent = (key: string) => key === 'REVENUE_SUPERVISOR' || key === 'RETENTION_EXPERIENCE';
+export const revenueReviewSelection = z.object({
+  month: z.string().regex(/^(20[2-9][0-9]|2100)-(0[1-9]|1[0-2])$/),
+  currency: z.enum(['KES', 'USD', 'NGN', 'GHS', 'ZAR']),
+}).strict();
 export const agentKeySchema = z.enum(agentKeys);
 export type AgentKey = z.infer<typeof agentKeySchema>;
 export const toolKeys = [
@@ -19,6 +26,7 @@ export const toolKeys = [
   "MEETING_PROPOSAL",
   "ASSISTANCE_PROPOSAL",
   "LEAD_PROPOSAL",
+  "REVENUE_REVIEW",
 ] as const;
 export const agentTools: Record<
   AgentKey,
@@ -30,6 +38,8 @@ export const agentTools: Record<
   FOLLOW_UP: ["OUTREACH_DRAFT", "CRM_NOTE"],
   ONBOARDING_SUCCESS: ["ASSISTANCE_PROPOSAL", "OUTREACH_DRAFT"],
   CRM_INTELLIGENCE: ["CRM_NOTE", "ASSISTANCE_PROPOSAL"],
+  REVENUE_SUPERVISOR: ["REVENUE_REVIEW"],
+  RETENTION_EXPERIENCE: ["REVENUE_REVIEW"],
 };
 // Required nullable fields keep the provider schema strict and prohibit hidden tool arguments.
 export const agentOutputSchema = z
@@ -58,9 +68,10 @@ export const agentTaskSchema = z
     researchQuery: z.string().trim().min(3).max(300).refine(v => !/@|\+\d{8,}/.test(v), { message: 'Research queries must not contain private contact details' }).optional(),
     calendarWindow: z.object({ representativeId: objectId, startsAt: z.iso.datetime({ offset: true }), endsAt: z.iso.datetime({ offset: true }) }).strict().refine(value => Date.parse(value.endsAt) > Date.parse(value.startsAt) && Date.parse(value.endsAt) - Date.parse(value.startsAt) <= 7 * 86400000, 'Calendar window must span at most seven days').optional(),
     campaignId: objectId.optional(),
+    revenueSelection: revenueReviewSelection.optional(),
     commandId: z.uuid(),
   })
-  .strict().refine(v => !v.researchQuery || v.agent === 'LEAD_RESEARCHER', { message: 'Connected research is available only to the lead researcher' }).refine(v => !v.calendarWindow || v.agent === 'MEETING_COORDINATOR', 'Calendar availability is available only to the meeting coordinator').refine(v => !v.campaignId || v.agent === 'SALES_OUTREACH', 'Campaign template selection is available only to Sales Outreach');
+  .strict().refine(v => !v.researchQuery || v.agent === 'LEAD_RESEARCHER', { message: 'Connected research is available only to the lead researcher' }).refine(v => !v.calendarWindow || v.agent === 'MEETING_COORDINATOR', 'Calendar availability is available only to the meeting coordinator').refine(v => !v.campaignId || v.agent === 'SALES_OUTREACH', 'Campaign template selection is available only to Sales Outreach').refine(v => isRevenueAgent(v.agent) === !!v.revenueSelection, 'Revenue agents require an explicit currency and closed reporting month; other agents cannot request financial context');
 export const agentConfigurationSchema = z
   .object({
     revision: z.number().int().nonnegative(),

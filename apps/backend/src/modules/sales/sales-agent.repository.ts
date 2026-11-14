@@ -42,6 +42,8 @@ export const SalesAgentRepository = {
     assertSuccessPermission(auth, permission);
     if (auth.isPlatformAdmin) return [];
     return [
+      // Financial proposals must never inherit delegated CRM visibility.
+      { $match: { agent: { $nin: ['REVENUE_SUPERVISOR', 'RETENTION_EXPERIENCE'] }, tool: { $ne: 'REVENUE_REVIEW' } } },
       {
         $lookup: {
           from: "salesleads",
