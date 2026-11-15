@@ -1,6 +1,6 @@
 # M3 — evidence-bound internal revenue reviews
 
-Status: local acceptance passed, 2026-11-14 16:16 Africa/Nairobi; hosted acceptance pending the 2026-11-15 browser-budget correction. No staging/production deployment or live outbound activation is authorized or initiated. Exact commit and hosted acceptance are recorded below once verified.
+Status: ACCEPTED — first M3 internal-review increment. Local acceptance passed 2026-11-14; exact-SHA hosted Quality completed successfully on 2026-11-15 at 05:03:44 Africa/Nairobi. No staging/production deployment or live outbound activation is authorized or initiated. Central M3 workload/stage-recovery orchestration remains open.
 
 ## Implemented journey and connection to M2
 
@@ -27,7 +27,7 @@ Only real platform administrators may access these agents. Assigned sales delega
 
 ## Verification record
 
-Initial root typecheck and lint passed; lint reported warnings, zero errors. Root default tests passed **597 backend** and **346 frontend** cases. The same counts passed again after the dependency patch (backend: 99 files, 414 E2E-gated skips; frontend: 45 files). The complete E2E rerun passed 421/421. Final typecheck, lint, frontend tests and both production builds passed after the browser-driven UI fixes. Only exact hosted SHA acceptance remains pending at this report's preparation.
+Initial root typecheck and lint passed; lint reported warnings, zero errors. Root default tests passed **597 backend** and **346 frontend** cases. The same counts passed again after the dependency patch (backend: 99 files, 414 E2E-gated skips; frontend: 45 files). The complete E2E rerun passed 421/421. Final typecheck, lint, frontend tests and both production builds passed after the browser-driven UI fixes. Hosted Quality subsequently passed all jobs on exact correction SHA `01cbf0a5465ba560573ca0aae248c1360d779684`.
 
 The new suites cover exact money beyond Number safety, evidence/chain/period/currency limits, current subscription agreement, changed proof before/during/after model generation, identity and consent changes, revoked authority, disabled controls, forbidden outreach tools, replay, expired/tampered approvals, audit rollback, delegated isolation and zero outbound artifacts. Frontend coverage checks escaped context, exact money, explicit period submission and denied/preview isolation. The browser fixture uses private test-only IPC and a controlled model with real API/Job/approval/source paths; it forbids outbound sends and checks 320/390/834/1440 widths in both themes.
 
@@ -39,7 +39,7 @@ Production `npm run build` passed for both workspaces with development bypass/de
 
 Browser status verification passed all 66 status tests and 12 light/dark device cases with computed contrast, reduced motion and no overflow. The full SUPER_ADMIN platform-business browser journey passed with local demo interception disabled. The full sales browser journey subsequently passed, including queue/leased worker execution, source drill-down/focus return, all eight revenue-review viewport/theme cases, exact-evidence approval, the remaining sales/pilot stories, zero uncaught browser errors and zero outbound dispatch.
 
-Full backend development-tool audit: 14 advisories (11 moderate, 3 high; no critical), including transitive brace-expansion, source-map-js and vite. Production-only backend and frontend audits both returned zero again on 2026-11-14 afternoon. Development-tool remediation remains a separate bounded dependency task; no blanket audit fix or breaking upgrade was applied.
+Full backend development-tool audit: 14 advisories (11 moderate, 3 high; no critical), including transitive brace-expansion, source-map-js and vite. Production-only backend and frontend audits both returned zero again on 2026-11-15. Development-tool remediation remains a separate bounded dependency task; no blanket audit fix or breaking upgrade was applied.
 
 Final local commands (all passed unless explicitly noted):
 
@@ -60,17 +60,27 @@ Final local commands (all passed unless explicitly noted):
 | `npm --prefix apps/backend audit --json` | 14 development-tool advisories retained above |
 | `git diff --check` and addition/inventory review | Passed; no env files or live credential patterns; 37 feature files |
 
-Local logs use ignored `ci-m3-*` files. The final acceptance rerun uses `ci-m3-acceptance-*`; browser success is `ci-m3-browser-sales-4.log`. Light/dark captures were inspected independently, including 390px light and 320px dark review surfaces (`pcc-revenue-review-*.png` in the local temporary directory). No local Docker smoke run was claimed; the hosted Coolify-image job must provide that evidence.
+Local logs use ignored `ci-m3-*` files. The final acceptance rerun uses `ci-m3-acceptance-*`; browser success is `ci-m3-browser-sales-4.log`, and the paced harness rerun is `ci-m3-browser-sales-paced.log`. Light/dark captures were inspected independently, including 390px light and 320px dark review surfaces (`pcc-revenue-review-*.png` in the local temporary directory). No local Docker smoke run was claimed; the successful hosted Coolify-image job supplies synthetic container evidence.
 
-## Hosted correction ? 2026-11-15
+## Hosted correction — 2026-11-15
 
 The [initial frontend job](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/43598944761/job/132459345757) passed typecheck/lint/unit/build, status verification, administrator browser verification and the new revenue review, then failed in the later security-demo command with `429 RATE_LIMITED` instead of 200 (`verify-sales-demo.mjs`, action helper, original lines 584/778). The combined sales run reached this step in about 57 seconds on hosted Linux, exhausting the existing global 300-request/minute IP budget; the slower local run naturally spanned several windows. Backend authorization and the limiter behaved correctly.
 
-The harness now shares 250ms dispatch spacing across every browser context and forwards original API requests unchanged. It does not rotate IPs, increase limits, bypass middleware, mock a response, retry a financial command or weaken expected statuses. Direct fixture calls retain headroom. Production application and limiter code are unchanged. The complete paced journey passed locally on 2026-11-15 at 04:56 Nairobi (`ci-m3-browser-sales-paced.log`): all stories, both themes, keyboard checks, zero runtime errors and zero sends. `node --check` and diff checks passed. Only the harness and delivery documentation change in this correction; production application code is identical to the already verified implementation. All hosted jobs must now be checked on the correction SHA.
+The harness now shares 250ms dispatch spacing across every browser context and forwards original API requests unchanged. It does not rotate IPs, increase limits, bypass middleware, mock a response, retry a financial command or weaken expected statuses. Direct fixture calls retain headroom. Production application and limiter code are unchanged. The complete paced journey passed locally on 2026-11-15 at 04:56 Nairobi (`ci-m3-browser-sales-paced.log`): all stories, both themes, keyboard checks, zero runtime errors and zero sends. `node --check` and diff checks passed. Only the harness and delivery documentation change in this correction; production application code is identical to the already verified implementation. All hosted jobs subsequently passed on the correction SHA.
 
 ## Delivery and remaining actions
 
-Implementation commit `8d34d9eee9b59c871c8f8b11ccf70461158e69b8` was committed and pushed normally to main, with remote SHA verified. [Quality 43598944761](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/43598944761) completed with frontend failure on this exact implementation SHA; overall acceptance is not green. The backend job passed 597 default cases, all 421 E2E cases, typecheck/lint/build and static certification. The [Coolify-image job](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/43598944761/job/132459345625) passed, explicitly confirming image builds, API readiness, web response and worker heartbeat with synthetic CI data. Container smoke testing is synthetic verification, not deployment authorization or live-provider certification.
+Implementation commit `8d34d9eee9b59c871c8f8b11ccf70461158e69b8` and browser-budget correction `01cbf0a5465ba560573ca0aae248c1360d779684` were committed and pushed normally to main, with remote SHA verified. [Initial Quality 43598944761](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/43598944761) failed only the frontend journey described above; backend and Coolify images passed.
+
+[Quality 43665447703](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/43665447703) completed **success** on exact SHA `01cbf0a5465ba560573ca0aae248c1360d779684`, with final workflow update 2026-11-15 02:03:44 UTC / 05:03:44 Africa/Nairobi:
+
+| Hosted job | Confirmed result |
+| --- | --- |
+| [Backend](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/43665447703/job/132663669671) | Typecheck, lint, 597 default tests (414 E2E-gated skips), all 421 full E2E tests, production build and CERTIFIED_STATIC passed |
+| [Frontend](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/43665447703/job/132663669668) | Typecheck, lint, 346 tests, production build, 66 status tests / 12 visual cases, administrator browser journey and full paced sales/review journey passed; zero uncaught browser errors |
+| [Coolify images](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/43665447703/job/132663669494) | Image builds, API readiness, web response and worker heartbeat passed with synthetic CI services |
+
+Container smoke testing is synthetic verification, not deployment authorization or live-provider certification. This documentation-only acceptance follow-up does not change the tested application or harness.
 
 No owner action is required to leave the new agents OFF. Before a separately authorized release, complete M2's additive index rollout and real-provider reconciliation, release matching API and worker, review existing AI provider/privacy terms and rate/budget settings, then deliberately enable only the reviewed controls. There are no new credentials to paste into `.env`. No live provider call, database migration, deployment or customer contact was performed during implementation.
 
