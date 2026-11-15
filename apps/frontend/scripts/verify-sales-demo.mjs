@@ -51,6 +51,23 @@ const apiPort = Number(process.env.PCC_SALES_TEST_API_PORT ?? 9016),
   webPort = Number(process.env.PCC_SALES_TEST_WEB_PORT ?? 3016),
   origin = "http://127.0.0.1:" + webPort,
   password = randomBytes(24).toString("hex");
+// Fast hosted browsers otherwise burst this combined journey past the real
+// 300/minute IP budget. Share pacing across every browser identity; forward
+// original requests unchanged and keep every status/security assertion intact.
+let apiDispatch = Promise.resolve(), nextApiAt = 0;
+async function pacedContext(options = {}) {
+  const context = await browser.newContext(options);
+  await context.route(`http://127.0.0.1:${apiPort}/**`, async route => {
+    apiDispatch = apiDispatch.then(async () => {
+      const delay = Math.max(0, nextApiAt - performance.now());
+      if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+      nextApiAt = performance.now() + 250; // At most 240/minute, leaving fixture headroom.
+    });
+    await apiDispatch;
+    await route.continue();
+  });
+  return context;
+}
 function start(cwd, args, env) {
   const child = spawn(process.execPath, args, {
     cwd,
@@ -158,7 +175,7 @@ try {
         : []),
     ],
   });
-  const browserContext = await browser.newContext({
+  const browserContext = await pacedContext({
     viewport: { width: 1440, height: 1000 },
   });
   page = await browserContext.newPage();
@@ -239,7 +256,7 @@ try {
   assert.equal(await outreachPanel.getByRole('button', { name: 'Record consent evidence', exact: true }).count(), 1);
   assert.equal(await outreachPanel.getByText('No recorded channel-specific consent. A CRM checkbox alone does not permit delivery.', { exact: true }).count(), 1);
   // Unknown-token confirmation exercises the actual public preference route without changing a contact or sending.
-  const preferenceContext = await browser.newContext(), preference = await preferenceContext.newPage();
+  const preferenceContext = await pacedContext(), preference = await preferenceContext.newPage();
   let preferenceWrites = 0;
   preference.on('request', r => { if (r.url().includes('/outreach/unsubscribe') && r.method() === 'POST') preferenceWrites += 1; });
   await preference.goto(origin + '/sales/unsubscribe/' + 'a'.repeat(43));
@@ -406,7 +423,7 @@ try {
     await generated.waitFor();
     const invitationHref = await generated.inputValue();
     assert.match(invitationHref, /\/r\/[\w-]{43}$/);
-    const publicContext = await browser.newContext();
+    const publicContext = await pacedContext();
     const invite = await publicContext.newPage();
     invite.on('pageerror', e => runtimeErrors.push(e.message));
     try {
@@ -794,7 +811,7 @@ try {
     .getByText("Acacia Discovery Portfolio", { exact: true })
     .waitFor();
   // A separate owner session proves readiness from actual private pilot activity.
-  const ownerContext = await browser.newContext({ viewport: sizes[0] });
+  const ownerContext = await pacedContext({ viewport: sizes[0] });
   const ownerPage = await ownerContext.newPage();
   ownerPage.on("pageerror", (error) => errors.push(error.message));
   await ownerPage.goto(origin + "/login");

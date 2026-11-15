@@ -1,6 +1,6 @@
 # M3 — evidence-bound internal revenue reviews
 
-Status: local acceptance passed, 2026-11-14 16:16 Africa/Nairobi; exact hosted Quality acceptance pending. No staging/production deployment or live outbound activation is authorized or initiated. Exact commit and hosted acceptance are recorded below once verified.
+Status: local acceptance passed, 2026-11-14 16:16 Africa/Nairobi; hosted acceptance pending the 2026-11-15 browser-budget correction. No staging/production deployment or live outbound activation is authorized or initiated. Exact commit and hosted acceptance are recorded below once verified.
 
 ## Implemented journey and connection to M2
 
@@ -62,9 +62,15 @@ Final local commands (all passed unless explicitly noted):
 
 Local logs use ignored `ci-m3-*` files. The final acceptance rerun uses `ci-m3-acceptance-*`; browser success is `ci-m3-browser-sales-4.log`. Light/dark captures were inspected independently, including 390px light and 320px dark review surfaces (`pcc-revenue-review-*.png` in the local temporary directory). No local Docker smoke run was claimed; the hosted Coolify-image job must provide that evidence.
 
+## Hosted correction ? 2026-11-15
+
+The [initial frontend job](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/43598944761/job/132459345757) passed typecheck/lint/unit/build, status verification, administrator browser verification and the new revenue review, then failed in the later security-demo command with `429 RATE_LIMITED` instead of 200 (`verify-sales-demo.mjs`, action helper, original lines 584/778). The combined sales run reached this step in about 57 seconds on hosted Linux, exhausting the existing global 300-request/minute IP budget; the slower local run naturally spanned several windows. Backend authorization and the limiter behaved correctly.
+
+The harness now shares 250ms dispatch spacing across every browser context and forwards original API requests unchanged. It does not rotate IPs, increase limits, bypass middleware, mock a response, retry a financial command or weaken expected statuses. Direct fixture calls retain headroom. Production application and limiter code are unchanged. The complete paced journey passed locally on 2026-11-15 at 04:56 Nairobi (`ci-m3-browser-sales-paced.log`): all stories, both themes, keyboard checks, zero runtime errors and zero sends. `node --check` and diff checks passed. Only the harness and delivery documentation change in this correction; production application code is identical to the already verified implementation. All hosted jobs must now be checked on the correction SHA.
+
 ## Delivery and remaining actions
 
-Implementation has not yet been committed or pushed at this report's preparation. Hosted Quality acceptance must cover frontend, backend and Coolify-image jobs on the exact implementation SHA. Container smoke testing is synthetic verification, not deployment authorization or live-provider certification.
+Implementation commit `8d34d9eee9b59c871c8f8b11ccf70461158e69b8` was committed and pushed normally to main, with remote SHA verified. [Quality 43598944761](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/43598944761) completed with frontend failure on this exact implementation SHA; overall acceptance is not green. The backend job passed 597 default cases, all 421 E2E cases, typecheck/lint/build and static certification. The [Coolify-image job](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/43598944761/job/132459345625) passed, explicitly confirming image builds, API readiness, web response and worker heartbeat with synthetic CI data. Container smoke testing is synthetic verification, not deployment authorization or live-provider certification.
 
 No owner action is required to leave the new agents OFF. Before a separately authorized release, complete M2's additive index rollout and real-provider reconciliation, release matching API and worker, review existing AI provider/privacy terms and rate/budget settings, then deliberately enable only the reviewed controls. There are no new credentials to paste into `.env`. No live provider call, database migration, deployment or customer contact was performed during implementation.
 
