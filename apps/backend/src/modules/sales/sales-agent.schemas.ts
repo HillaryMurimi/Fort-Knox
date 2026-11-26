@@ -70,6 +70,7 @@ export const agentTaskSchema = z
     campaignId: objectId.optional(),
     revenueSelection: revenueReviewSelection.optional(),
     commandId: z.uuid(),
+    supervised: z.boolean().optional(),
   })
   .strict().refine(v => !v.researchQuery || v.agent === 'LEAD_RESEARCHER', { message: 'Connected research is available only to the lead researcher' }).refine(v => !v.calendarWindow || v.agent === 'MEETING_COORDINATOR', 'Calendar availability is available only to the meeting coordinator').refine(v => !v.campaignId || v.agent === 'SALES_OUTREACH', 'Campaign template selection is available only to Sales Outreach').refine(v => isRevenueAgent(v.agent) === !!v.revenueSelection, 'Revenue agents require an explicit currency and closed reporting month; other agents cannot request financial context');
 export const agentConfigurationSchema = z
@@ -92,7 +93,8 @@ export const approvalDecisionSchema = z
   .strict();
 export const runControlSchema = z
   .object({
-    action: z.enum(["CANCEL", "PAUSE", "RESUME"]),
+    action: z.enum(["CANCEL", "PAUSE", "RESUME", "RETRY", "REASSIGN", "ESCALATE", "CLOSE"]),
+    revision: z.number().int().nonnegative().optional(), commandId: z.uuid().optional(), assignedTo: objectId.optional(),
     reason: z.string().trim().min(5).max(1000),
   })
   .strict();
@@ -100,6 +102,7 @@ export const agentListSchema = z
   .object({
     page: z.coerce.number().int().min(1).max(10000).default(1),
     leadId: objectId.optional(),
+    supervised: z.enum(['true']).optional(),
     status: z
       .enum([
         "QUEUED",
@@ -110,6 +113,8 @@ export const agentListSchema = z
         "CANCELLED",
         "BLOCKED",
         "PAUSED",
+        "RETRY_SCHEDULED",
+        "ESCALATED",
       ])
       .optional(),
   })

@@ -716,3 +716,9 @@ Append-only organization-owned analytical billing evidence: subscription, sequen
 ## M3 evidence-bound internal reviews (2026-11-12)
 
 SalesAgentRun adds optional revenueSelection, revenueEvidence and revenueEvidenceHash; two agent keys and the REVENUE_REVIEW tool extend existing enums. Existing command/approval-generation/Job indexes apply. No new collections/indexes, migration or historical finance mutation. See [Revenue agent reviews](REVENUE_AGENT_REVIEWS.md) for the implemented contract and remaining boundaries.
+
+## M3 durable workload supervision (2026-11-25)
+
+SalesAgentRun.supervision stores version, stage, generation, revision, policy snapshot, source fingerprint, active administrator owner, deadlines, retry eligibility and resolution. Historical runs remain unchanged. SalesAgentApproval.supervised prevents delegated discovery. Additive sales_workload_due and sales_workload_recent indexes are installed by the existing sales:create-indexes command; no owner database was migrated during implementation.
+
+Contract, recovery matrix and operating runbook: [M3 workload supervision](M3_WORKLOAD_SUPERVISION.md). Delivery evidence: [completion report](completion-reports/2026-11-25-workload-supervision.md).

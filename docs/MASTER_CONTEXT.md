@@ -612,3 +612,9 @@ Billing now records immutable verified subscription movements; the existing Reve
 ## M3 evidence-bound internal reviews (2026-11-12)
 
 M3 first increment extends the existing sales runtime with evidence-bound internal Revenue Supervisor/Retention reviews, reusing the M2 movement ledger. Customer contact and financial execution remain separately gated and unimplemented for these agents. See [Revenue agent reviews](REVENUE_AGENT_REVIEWS.md) for the implemented contract and remaining boundaries.
+
+## M3 durable workload supervision (2026-11-25)
+
+M3 central workload supervision extends the accepted evidence-bound internal reviews using existing Jobs and approvals. Durable stages, bounded read-stage recovery, unknown-outcome escalation, active-admin assignment and operational visibility are implemented behind an OFF-by-default switch. Engineering acceptance is tracked in the completion report; deployment, live providers and outbound activation require separate authorization.
+
+Contract, recovery matrix and operating runbook: [M3 workload supervision](M3_WORKLOAD_SUPERVISION.md). Delivery evidence: [completion report](completion-reports/2026-11-25-workload-supervision.md).

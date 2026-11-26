@@ -44,3 +44,9 @@ The ordered movement, monthly bridge, retention cohort, reconciliation and exist
 M3 first increment adds administrator-only, evidence-bound Revenue Supervisor and Retention & Experience proposals to existing Jobs/approvals. Closed-month qualified ledger sources are rechecked before generation, publication and internal review; no contact or financial authority exists. Central workload/stage-recovery orchestration and policy acceptance remain open. See [Revenue agent reviews](REVENUE_AGENT_REVIEWS.md) for the implemented contract and remaining boundaries.
 
 First increment accepted 2026-11-15: [Quality 43665447703](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/43665447703) passed backend, frontend and Coolify-image jobs on exact SHA `01cbf0a5465ba560573ca0aae248c1360d779684`. The [completion report](completion-reports/2026-11-14-revenue-agent-reviews.md) records source-bound review coverage, the browser pacing correction, remaining development-tool advisories and owner rollout prerequisites. No deployment or live intervention was performed. Next: central workload supervision and bounded stage-aware recovery on this verified evidence foundation.
+
+## M3 durable workload supervision (2026-11-25)
+
+The central workload and stage-recovery gap is implemented for explicitly opted-in internal tasks. Historical runs are not silently adopted. Unknown provider outcomes remain non-replayable and require human reconciliation. M3 acceptance is pending final verification and publication; M4 is the next connected milestone, without autonomous revenue intervention.
+
+Contract, recovery matrix and operating runbook: [M3 workload supervision](M3_WORKLOAD_SUPERVISION.md). Delivery evidence: [completion report](completion-reports/2026-11-25-workload-supervision.md).

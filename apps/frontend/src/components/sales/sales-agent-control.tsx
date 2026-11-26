@@ -1,6 +1,7 @@
 "use client";
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { WorkloadOverview, WorkloadDetail } from './sales-workload-supervision';
 import { SalesResearchEvidence } from "./sales-research-evidence";
 import { SalesRevenueReviewEvidence } from './sales-revenue-review-evidence';
 import { useAuth } from "@/hooks/use-auth";
@@ -23,6 +24,7 @@ export function SalesAgentControl({ leadId }: { leadId?: string | undefined }) {
     auth.user?._id + ':' + admin + ':' + auth.isDevMode +
     ":" +
     auth.memberships.map((m) => m.permissions.join(",")).join("|");
+  const [supervisedOnly, setSupervisedOnly] = useState(false), [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1),
     [selected, setSelected] = useState(""),
     [busy, setBusy] = useState(false),
@@ -35,8 +37,8 @@ export function SalesAgentControl({ leadId }: { leadId?: string | undefined }) {
     refetchOnMount: "always",
   });
   const runs = useQuery({
-    queryKey: ["sales-agents", accessKey, "runs", page],
-    queryFn: () => client.list(page),
+    queryKey: ["sales-agents", accessKey, "runs", page, supervisedOnly, statusFilter],
+    queryFn: () => client.list(page, supervisedOnly, statusFilter),
     enabled: can("sales.agents.read"),
     refetchInterval: 10000,
   });
@@ -76,6 +78,8 @@ export function SalesAgentControl({ leadId }: { leadId?: string | undefined }) {
         reported explicitly. Approving an assistance proposal opens an internal
         onboarding request when the assistance service is enabled.
       </Alert>
+      {admin && <WorkloadOverview select={status => { setSupervisedOnly(true); setStatusFilter(status); setPage(1); }} />}
+      {supervisedOnly && <Button variant="link" onClick={() => { setSupervisedOnly(false); setStatusFilter(''); setPage(1); }}>Show all agent tasks</Button>}
       {message && <p role="status">{message}</p>}
       {catalog.isLoading && <p role="status">Loading agent configuration…</p>}
       {catalog.error && (
@@ -128,6 +132,7 @@ export function SalesAgentControl({ leadId }: { leadId?: string | undefined }) {
                           ...(String(d.get('researchQuery') ?? '').trim() ? { researchQuery: String(d.get('researchQuery')).trim() } : {}),
                           ...(String(d.get('calendarStartsAt') ?? '').trim() ? { calendarWindow: { representativeId: String(d.get('calendarRepresentativeId')), startsAt: String(d.get('calendarStartsAt')), endsAt: String(d.get('calendarEndsAt')) } } : {}),
                           ...(String(d.get('campaignId') ?? '').trim() ? { campaignId: String(d.get('campaignId')).trim() } : {}),
+                          ...(d.get('supervised') === 'on' ? { supervised: true } : {}),
                           commandId: crypto.randomUUID(),
                           ...(['REVENUE_SUPERVISOR', 'RETENTION_EXPERIENCE'].includes(a.key) ? { revenueSelection: { month: String(d.get('revenueMonth')), currency: String(d.get('revenueCurrency')) } } : {}),
                         });
@@ -163,6 +168,7 @@ export function SalesAgentControl({ leadId }: { leadId?: string | undefined }) {
                     {['REVENUE_SUPERVISOR', 'RETENTION_EXPERIENCE'].includes(a.key) && <fieldset className="min-w-0 space-y-3 rounded-lg border p-3"><legend className="text-sm">Verified revenue evidence</legend><label className="block text-sm">Closed Nairobi month<input name="revenueMonth" type="month" required className={field + ' min-w-0'} /></label><label className="block text-sm">Reporting currency<select name="revenueCurrency" required className={field}>{['KES', 'USD', 'NGN', 'GHS', 'ZAR'].map(c => <option key={c}>{c}</option>)}</select></label><p className="text-xs text-muted-foreground">Requires a reviewed organization link and complete movement history. Approval records internal review only. No outreach, billing change or autonomous intervention is authorized.</p></fieldset>}
                     {a.key === 'SALES_OUTREACH' && <label className="block text-sm">Optional approved email campaign ID<input name="campaignId" pattern="[a-fA-F0-9]{24}" className={field} placeholder="24-character campaign ID" /><span className="mt-1 block text-xs text-muted-foreground">With Autonomous Sales Email enabled, the agent selects an approved template for this customer. The server renders and queues it only after current consent, campaign and sender checks; no free-form generated text is sent.</span></label>}
                     {a.key === 'MEETING_COORDINATOR' && can('sales.meetings.create') && <fieldset className="min-w-0 space-y-2 rounded-lg border p-3"><legend className="text-sm">Optional actual calendar window</legend><label className="block text-sm">Representative ID<input name="calendarRepresentativeId" defaultValue={String(auth.user?._id ?? '')} pattern="[a-fA-F0-9]{24}" className={field}/></label><label className="block text-sm">Window starts (ISO time with offset)<input name="calendarStartsAt" className={field}/></label><label className="block text-sm">Window ends (ISO time with offset)<input name="calendarEndsAt" className={field}/></label><p className="text-xs">At most seven days. The coordinator checks the configured calendar and local holds; proposed slots still require human review and a fresh conflict check before booking.</p></fieldset>}
+                    {admin && <label className="flex items-start gap-2 text-sm"><input name="supervised" type="checkbox" className="mt-1"/>Supervise this workload (requires enabled service; no autonomous campaign)</label>}
                     <Button
                       type="submit"
                       disabled={busy || !a.executionEnabled}
@@ -241,6 +247,7 @@ export function SalesAgentControl({ leadId }: { leadId?: string | undefined }) {
         <section className={panel}>
           <h2 className="text-xl font-semibold">Execution detail</h2>
           <StatusBadge status={current.run.status} domain="sales" />
+          {admin && current.run.supervision && <WorkloadDetail key={`workload:${current.run._id}`} run={current.run}/>}
           <p className="whitespace-pre-wrap text-sm">{current.run.objective}</p>
           {current.run.errorCode && <Alert>{current.run.errorCode}</Alert>}
           <p className="text-xs text-muted-foreground">
@@ -333,7 +340,7 @@ export function SalesAgentControl({ leadId }: { leadId?: string | undefined }) {
               )}
             </>
           )}
-          {can("sales.agents.execute") &&
+          {!current.run.supervision && can("sales.agents.execute") &&
             !["COMPLETED", "CANCELLED"].includes(current.run.status) && (
               <form
                 className="space-y-3"

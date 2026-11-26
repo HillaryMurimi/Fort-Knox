@@ -1,5 +1,6 @@
 import { agentKeys } from "./sales-agent.schemas.js";
 export const salesFeatureCatalog = [
+  ['SALES_WORKLOAD_SUPERVISION', 'Agent workload supervision', 'Opt-in administrator workloads with fenced stages, bounded recovery and manual escalation. No new outbound authority.'],
   [
     "SALES_DASHBOARD",
     "AI sales dashboard",
@@ -85,5 +86,5 @@ export const salesFeatureCatalog = [
 ] as const;
 export function isPlannedSalesFeature(key: string) {
   return salesFeatureCatalog.some(([candidate]) => candidate === key) &&
-    !['SALES_DASHBOARD', 'SALES_AI_RUNTIME', 'SALES_APPROVALS', 'SALES_LIFECYCLE', 'SALES_AUTOLINK', 'SALES_CAMPAIGNS', 'SALES_TRACKING', 'SALES_ATTRIBUTION', 'SALES_RESEARCH', 'SALES_OUTBOUND', 'SALES_EMAIL', 'SALES_AUTONOMOUS_EMAIL', 'SALES_SMS', 'SALES_WHATSAPP', 'SALES_CALENDAR', 'SALES_FOLLOWUPS', 'SALES_ASSISTANCE', 'SALES_ANALYTICS', ...agentKeys.map(k => `SALES_AGENT_${k}`)].includes(key);
+    !['SALES_WORKLOAD_SUPERVISION', 'SALES_DASHBOARD', 'SALES_AI_RUNTIME', 'SALES_APPROVALS', 'SALES_LIFECYCLE', 'SALES_AUTOLINK', 'SALES_CAMPAIGNS', 'SALES_TRACKING', 'SALES_ATTRIBUTION', 'SALES_RESEARCH', 'SALES_OUTBOUND', 'SALES_EMAIL', 'SALES_AUTONOMOUS_EMAIL', 'SALES_SMS', 'SALES_WHATSAPP', 'SALES_CALENDAR', 'SALES_FOLLOWUPS', 'SALES_ASSISTANCE', 'SALES_ANALYTICS', ...agentKeys.map(k => `SALES_AGENT_${k}`)].includes(key);
 }

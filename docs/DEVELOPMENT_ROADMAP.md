@@ -250,3 +250,9 @@ Billing now records immutable verified subscription movements; the existing Reve
 ## M3 evidence-bound internal reviews (2026-11-12)
 
 M3 internal financial proposal foundation is implemented; central workload/stage-aware recovery and independent contact-policy acceptance remain open. This increment does not authorize or activate autonomous interventions or deployment. See [Revenue agent reviews](REVENUE_AGENT_REVIEWS.md) for the implemented contract and remaining boundaries.
+
+## M3 durable workload supervision (2026-11-25)
+
+M3 central supervision follows the accepted evidence-bound financial-review increment. Local full-suite/browser/build/certification acceptance passed on 2026-11-26; remaining acceptance is publication and exact-SHA hosted Quality. After acceptance, M4 verifies the lead-to-payment-to-onboarding evidence chain; it must not treat completed AI tasks as earned revenue.
+
+Contract, recovery matrix and operating runbook: [M3 workload supervision](M3_WORKLOAD_SUPERVISION.md). Delivery evidence: [completion report](completion-reports/2026-11-25-workload-supervision.md).

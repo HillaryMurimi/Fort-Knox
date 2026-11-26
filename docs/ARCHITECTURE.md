@@ -489,3 +489,9 @@ Billing's immutable SubscriptionMovement collection feeds the existing sales Rev
 ## M3 evidence-bound internal reviews (2026-11-12)
 
 Revenue reviews reuse RevenueHistoryRepository/deriveRevenueHistory, SalesAgentRun/Approval and sales.agent.execute. No parallel analytics datastore or queue. An evidence hash binds financial/customer sources and exact proposal; generation and review recheck the source. Reviews have no downstream execution authority. See [Revenue agent reviews](REVENUE_AGENT_REVIEWS.md) for the implemented contract and remaining boundaries.
+
+## M3 durable workload supervision (2026-11-25)
+
+M3 adds optional versioned supervision to the existing SalesAgentRun, Job, approval and audit architecture. A bounded shared-worker scan recovers only replayable read stages; unique ownership tokens and unexpired generation fences prevent stale workers from committing. Paid provider stages escalate when outcomes are unknown. No second scheduler or outbound authority is introduced.
+
+Contract, recovery matrix and operating runbook: [M3 workload supervision](M3_WORKLOAD_SUPERVISION.md). Delivery evidence: [completion report](completion-reports/2026-11-25-workload-supervision.md).

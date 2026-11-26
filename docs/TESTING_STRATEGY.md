@@ -402,3 +402,9 @@ Renewal evidence coverage follows the real signed-webhook/transaction writer int
 ## M3 evidence-bound internal reviews (2026-11-12)
 
 Revenue-review unit and replica-set tests cover exact-money/source qualification, actor/feature/identity isolation, replay, stale/tampered/expired evidence, audit rollback and forbidden outreach tools. The full sales browser verifier uses a private test-only model/worker IPC journey for source inspection, review and both-theme responsive checks, with outbound sends forbidden. See [Revenue agent reviews](REVENUE_AGENT_REVIEWS.md) for the implemented contract and remaining boundaries.
+
+## M3 durable workload supervision (2026-11-25)
+
+M3 acceptance includes real replica-set transactions, competing worker claims, interrupted read/provider stages, stale-worker acknowledgements, policy/evidence changes, audit rollback, bounded recovery, delegated access denial and approval/cancellation races. The existing sales browser journey exercises supervised recovery, exact financial source review, unknown-outcome escalation and closure in both themes and mobile layouts. Complete backend E2E, default tests, production builds, browser journeys, certification, dependency audits and exact-SHA hosted Quality remain mandatory.
+
+Contract, recovery matrix and operating runbook: [M3 workload supervision](M3_WORKLOAD_SUPERVISION.md). Delivery evidence: [completion report](completion-reports/2026-11-25-workload-supervision.md).

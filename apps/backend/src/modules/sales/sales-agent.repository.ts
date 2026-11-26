@@ -43,7 +43,7 @@ export const SalesAgentRepository = {
     if (auth.isPlatformAdmin) return [];
     return [
       // Financial proposals must never inherit delegated CRM visibility.
-      { $match: { agent: { $nin: ['REVENUE_SUPERVISOR', 'RETENTION_EXPERIENCE'] }, tool: { $ne: 'REVENUE_REVIEW' } } },
+      { $match: { supervision: { $exists: false }, supervised: { $ne: true }, agent: { $nin: ['REVENUE_SUPERVISOR', 'RETENTION_EXPERIENCE'] }, tool: { $ne: 'REVENUE_REVIEW' } } },
       {
         $lookup: {
           from: "salesleads",
@@ -73,16 +73,18 @@ export const SalesAgentRepository = {
     actor: Types.ObjectId,
     suffix: string,
     session: ClientSession,
+    generation?: number,
+    availableAt = new Date(),
   ) {
     await Job.updateOne(
       { dedupeKey: `sales-agent:${runId}:${suffix}` },
       {
         $setOnInsert: {
           type: "sales.agent.execute",
-          payload: { runId: String(runId) },
+          payload: { runId: String(runId), ...(generation !== undefined ? { generation } : {}) },
           createdBy: actor,
           status: "QUEUED",
-          availableAt: new Date(),
+          availableAt,
           maxAttempts: 3,
         },
       },
@@ -91,6 +93,11 @@ export const SalesAgentRepository = {
   },
   config(key: AgentKey) {
     return SalesAgent.findOne({ key });
+  },
+  delivery(runId: Types.ObjectId, generation: number, session: ClientSession) {
+    const suffix = generation === 0 ? 'initial' : `supervised:${generation}`;
+    return Job.findOne({ dedupeKey: `sales-agent:${runId}:${suffix}`, type: 'sales.agent.execute' })
+      .select('status attempts maxAttempts').session(session).lean();
   },
   run(id: string) {
     return SalesAgentRun.findById(id);

@@ -510,3 +510,9 @@ The real SUPER_ADMIN sales workspace includes evidence-qualified gross subscript
 ## M3 evidence-bound internal reviews (2026-11-12)
 
 Two administrator-only agents prepare internal revenue/retention reviews from qualified closed-month movement evidence. Exact-evidence approvals never create messages, notes visible to delegates, child jobs or financial mutations. Both agents remain OFF by default. See [Revenue agent reviews](REVENUE_AGENT_REVIEWS.md) for the implemented contract and remaining boundaries.
+
+## M3 durable workload supervision (2026-11-25)
+
+The existing AI Agents screen now includes an opt-in supervised workload overview, actual worker heartbeat, persisted stage/attempt/owner details, bounded recovery controls, confirmation dialogs and paged audit history. Financial source drill-downs and exact-payload approvals remain in the same workspace. SALES_WORKLOAD_SUPERVISION defaults OFF; this feature does not activate customer contact.
+
+Contract, recovery matrix and operating runbook: [M3 workload supervision](M3_WORKLOAD_SUPERVISION.md). Delivery evidence: [completion report](completion-reports/2026-11-25-workload-supervision.md).

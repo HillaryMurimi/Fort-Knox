@@ -1,3 +1,4 @@
+import { SalesWorkloadService as workloads } from './sales-workload.service.js';
 import { createHash, randomUUID } from "node:crypto";
 import { intelligenceGuidance } from "./sales-intelligence.catalog.js";
 import { AuthorizationService } from '../../core/authorization/authorization.service.js';
@@ -256,6 +257,8 @@ export class SalesAgentService {
       if (!auth.isPlatformAdmin && input.calendarWindow.representativeId !== String(auth.userId)) throw new AppError(403, 'FORBIDDEN', 'Delegates may use only their configured representative calendar');
     }
     await assertAgentIndexes();
+    const supervision = input.supervised ? await workloads.initialize(auth, input.agent, input.leadId) : undefined;
+    if (input.supervised && (input.campaignId || followUpId)) throw new AppError(409, 'WORKLOAD_AUTONOMY_DENIED', 'Supervised work cannot automatically enqueue contact or follow-up actions');
     const digest = payloadHash({ ...input, ...(followUpId ? { followUpId: String(followUpId) } : {}) });
     try {
       return await salesTransaction(async (session) => {
@@ -276,6 +279,7 @@ export class SalesAgentService {
           [
             {
               ...input,
+              ...(supervision ? { supervision } : {}),
               ...(campaignHash ? { campaignHash } : {}),
               ...(followUpId ? { followUpId } : {}),
               requestedBy: auth.userId,
@@ -292,7 +296,8 @@ export class SalesAgentService {
             "AGENT_CREATE_FAILED",
             "Task creation failed",
           );
-        await repository.enqueue(run._id, auth.userId, "initial", session);
+        await repository.enqueue(run._id, auth.userId, "initial", session, supervision ? 0 : undefined);
+        if (supervision) await workloads.audit(run, "created", session);
         await audit(
           auth,
           "sales.agent.queued",
@@ -325,8 +330,10 @@ export class SalesAgentService {
     }
   }
   static async list(auth: AuthenticatedUser, raw: unknown) {
-    const { page, leadId, status } = agentListSchema.parse(raw);
+    const { page, leadId, status, supervised } = agentListSchema.parse(raw);
+    if (supervised) AuthorizationService.assertPlatformAdmin(auth);
     const filters = {
+      ...(supervised ? { 'supervision.version': 1 } : {}),
       ...(leadId ? { leadId: new Types.ObjectId(leadId) } : {}),
       ...(status ? { status } : {}),
     };
@@ -383,6 +390,7 @@ export class SalesAgentService {
         "AGENT_RUN_NOT_FOUND",
         "Execution not accessible",
       );
+    if (run.supervision) AuthorizationService.assertPlatformAdmin(auth);
     if (isRevenueAgent(run.agent)) { AuthorizationService.assertPlatformAdmin(auth); await assertSwitchEnabled('SALES_ANALYTICS'); }
     // Generated output may quote notes. Revalidate constituent permissions on every retrieval.
     assertSuccessPermission(auth, "sales.notes.read");
@@ -415,6 +423,8 @@ export class SalesAgentService {
     const input = runControlSchema.parse(raw);
     const run = auth.isPlatformAdmin ? await SalesAgentRun.findById(id).lean() : (await this.view(auth, id)).run;
     if (!run) throw new AppError(404, 'AGENT_RUN_NOT_FOUND', 'Execution not accessible');
+    if (run.supervision) return workloads.control(auth, id, raw);
+    if (!['PAUSE', 'RESUME', 'CANCEL'].includes(input.action)) throw new AppError(400, 'WORKLOAD_REQUIRED', 'This operation requires an opted-in supervised workload');
     if (run.followUpId && input.action === 'RESUME') await (await import('./sales-followup.service.js')).SalesFollowUpService.assertPreparation(run.followUpId, run.requestedBy, String(run.leadId), run.commandId);
     const allowed: Array<
       | "QUEUED"
@@ -490,6 +500,7 @@ export class SalesAgentService {
           "AGENT_STATE_CHANGED",
           "Execution is no longer awaiting this proposal",
         );
+      if (run.supervision && input.decision === 'APPROVE') await workloads.validate(run);
       const expectedHash = approval.tool === 'REVENUE_REVIEW'
         ? payloadHash({ action: approval.payload, evidenceHash: run.revenueEvidenceHash })
         : payloadHash(approval.payload);
@@ -521,6 +532,11 @@ export class SalesAgentService {
       approval.decisionAt = new Date();
       approval.decisionReason = input.reason;
       run.status = input.decision === "APPROVE" ? "COMPLETED" : "CANCELLED";
+      if (run.supervision) {
+        run.supervision.stage = "COMPLETED"; run.supervision.stageStartedAt = new Date();
+        run.supervision.revision++; run.supervision.resolvedAt = new Date();
+        await workloads.audit(run, "decision", session, { decision: input.decision }, auth.userId);
+      }
       if (input.decision === 'APPROVE' && approval.tool === 'REVENUE_REVIEW') {
         if (!isRevenueAgent(run.agent)) throw new AppError(403, 'AGENT_TOOL_DENIED', 'Revenue review is reserved for the financial agents');
         approval.status = 'COMPLETED';
@@ -615,11 +631,12 @@ export class SalesAgentService {
       await AuditService.record({ actorUserId: auth.userId, action: 'sales.research.customer.imported', resourceType: 'SalesLead', resourceId: leadId, metadata: { runId: String(run._id), approvalId: id, sourceUrl: input.sourceUrl, consent: 'UNKNOWN' } }, session);
     });
   }
-  static async execute(id: string) {
+  static async execute(id: string, generation?: number) {
     await assertAgentIndexes();
-    const owner = randomUUID(),
-      now = new Date();
-    const run = await SalesAgentRun.findOneAndUpdate(
+    let owner: string = randomUUID();
+    const now = new Date(), initial = await SalesAgentRun.findById(id).lean();
+    if (initial?.supervision && (generation === undefined || initial.supervision.generation !== generation)) return { skipped: true };
+    const run = initial?.supervision ? await workloads.acquire(id, generation!) : await SalesAgentRun.findOneAndUpdate(
       {
         _id: id,
         $or: [
@@ -639,11 +656,18 @@ export class SalesAgentService {
       { returnDocument: "after" },
     );
     if (!run) return { skipped: true };
+    owner = run.leaseOwner!;
+    const heartbeat = run.supervision ? workloads.heartbeat(run, owner) : undefined;
     let configId: Types.ObjectId | undefined;
     try {
+      if (run.supervision) {
+        await workloads.validate(run);
+        if (run.attempt > run.supervision.maxAttempts) throw new AppError(409, "AGENT_ATTEMPTS_EXHAUSTED", "Workload attempts exhausted");
+        await workloads.checkpoint(run, owner, "CONTEXT");
+      }
       // A resumed task must redact the preceding expired source generation before collecting fresh evidence.
       if (run.researchExpiresAt && run.researchExpiresAt <= now) await this.expireResearch(String(run._id));
-      if (run.attempt > 3)
+      if (!run.supervision && run.attempt > 3)
         throw new AppError(
           409,
           "AGENT_ATTEMPTS_EXHAUSTED",
@@ -855,6 +879,7 @@ export class SalesAgentService {
           "Daily budget, rate or concurrency limit reached",
         );
       configId = config._id;
+      if (run.supervision) { await workloads.validate(run); await workloads.checkpoint(run, owner, "PROVIDER"); }
       if (run.researchQuery) {
         const saved = run.researchExpiresAt && run.researchExpiresAt > now && run.researchHash === payloadHash(run.researchSources)
           ? researchSourceSchema.array().max(3).safeParse(run.researchSources) : null;
@@ -868,7 +893,7 @@ export class SalesAgentService {
         }
         const expiresAt = saved?.success && run.researchExpiresAt ? run.researchExpiresAt : new Date(Date.now() + env.SALES_RESEARCH_RETENTION_DAYS * 86400000);
         await salesTransaction(async session => {
-          const persisted = await SalesAgentRun.updateOne({ _id: run._id, status: 'RUNNING', leaseOwner: owner }, { $set: {
+          const persisted = await SalesAgentRun.updateOne({ _id: run._id, status: 'RUNNING', leaseOwner: owner, ...(run.supervision ? { leaseUntil: { $gt: new Date() }, 'supervision.generation': run.supervision.generation } : {}) }, { $set: {
             researchSources: sources, researchHash: payloadHash(sources), researchExpiresAt: expiresAt,
             researchCostMicroUsd: (run.researchCostMicroUsd ?? 0) + (saved?.success ? 0 : researchReservation),
           }, $unset: { researchRedactedAt: 1 } }, { session });
@@ -886,8 +911,9 @@ export class SalesAgentService {
         context,
         objective: run.objective,
         maxOutputTokens: config.maxOutputTokens,
-        signal: AbortSignal.timeout(env.SALES_AI_TIMEOUT_SECONDS * 1000),
+        signal: heartbeat ? AbortSignal.any([heartbeat.signal, AbortSignal.timeout(env.SALES_AI_TIMEOUT_SECONDS * 1000)]) : AbortSignal.timeout(env.SALES_AI_TIMEOUT_SECONDS * 1000),
       });
+      if (run.supervision) { await workloads.checkpoint(run, owner, "REVALIDATING"); await workloads.validate(run); }
       const output = agentOutputSchema.parse(result.output);
       const selectedAutonomousTemplate = autoCampaign?.autoEmailTemplates?.some(template => template.id === output.action.text && output.action.tool === 'OUTREACH_DRAFT' && output.action.subject === null) ?? false;
       if (!agentTools[run.agent].includes(output.action.tool))
@@ -925,8 +951,9 @@ export class SalesAgentService {
         if (current.hash !== revenue.hash) throw new AppError(409, 'REVENUE_EVIDENCE_CHANGED', 'Evidence changed while the proposal was generated');
       }
       await salesTransaction(async (session) => {
+        if (run.supervision) await workloads.checkpoint(run, owner, "WAITING_APPROVAL", session);
         const updated = await SalesAgentRun.updateOne(
-          { _id: run._id, status: "RUNNING", leaseOwner: owner },
+          { _id: run._id, status: "RUNNING", leaseOwner: owner, ...(run.supervision ? { leaseUntil: { $gt: new Date() }, "supervision.generation": run.supervision.generation } : {}) },
           {
             $set: {
               status: "AWAITING_APPROVAL",
@@ -961,6 +988,7 @@ export class SalesAgentService {
             $setOnInsert: {
               leadId: run.leadId,
               requestedBy: run.requestedBy,
+              ...(run.supervision ? { supervised: true } : {}),
               tool: output.action.tool,
               payload: output.action,
               payloadHash: revenue ? payloadHash({ action: output.action, evidenceHash: revenue.hash }) : payloadHash(output.action),
@@ -998,6 +1026,7 @@ export class SalesAgentService {
       });
       return { awaitingApproval: true };
     } catch (error) {
+      if (run.supervision) return workloads.fail(run, owner, error);
       const code =
         error instanceof AppError
           ? error.code
@@ -1021,7 +1050,7 @@ export class SalesAgentService {
       const retry = !blocked && run.attempt < 3;
       await salesTransaction(async (session) => {
         const changed = await SalesAgentRun.updateOne(
-          { _id: run._id, status: "RUNNING", leaseOwner: owner },
+          { _id: run._id, status: "RUNNING", leaseOwner: owner, ...(run.supervision ? { leaseUntil: { $gt: new Date() }, "supervision.generation": run.supervision.generation } : {}) },
           {
             $set: {
               status: blocked ? "BLOCKED" : retry ? "QUEUED" : "FAILED",
@@ -1057,6 +1086,7 @@ export class SalesAgentService {
         );
       return { blocked, code };
     } finally {
+      await heartbeat?.stop();
       if (configId)
         await SalesAgent.updateOne(
           { _id: configId, leaseOwner: owner },

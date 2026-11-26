@@ -721,3 +721,9 @@ The existing `/api/v1/sales/success/revenue` adds GET `/history` (from/to YYYY-M
 ## M3 evidence-bound internal reviews (2026-11-12)
 
 POST /sales/success/agent-runs accepts REVENUE_SUPERVISOR or RETENTION_EXPERIENCE with required revenueSelection month/currency. These admin-only tasks require SALES_ANALYTICS and qualified closed-period history; other agents reject financial selection. Existing review records an internal decision only. Run/source reads are audited and no-store. See [Revenue agent reviews](REVENUE_AGENT_REVIEWS.md) for the implemented contract and remaining boundaries.
+
+## M3 durable workload supervision (2026-11-25)
+
+Existing POST /api/v1/sales/success/agent-runs accepts supervised: true for fresh platform administrators. List supports supervised=true. GET /agent-runs/overview and /agent-runs/:runId/history?page=1 are platform-only bounded reads. Existing /control accepts revision, UUID commandId, reason and action PAUSE/RESUME/CANCEL/RETRY/REASSIGN/ESCALATE/CLOSE for supervised runs; assignedTo is required only for REASSIGN. Exact replay is idempotent; stale state conflicts. OpenAPI descriptions preserve the stricter supervised contract.
+
+Contract, recovery matrix and operating runbook: [M3 workload supervision](M3_WORKLOAD_SUPERVISION.md). Delivery evidence: [completion report](completion-reports/2026-11-25-workload-supervision.md).

@@ -24,6 +24,7 @@ export const statusGroups = {
     "PENDING_APPROVAL",
     "PENDING",
     "QUEUED",
+    "RETRY_SCHEDULED",
     "AWAITING",
     "REQUESTED",
     "SCHEDULED",

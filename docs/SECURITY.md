@@ -329,3 +329,9 @@ Revenue/target endpoints require real platform administrator authority and SALES
 ## M3 evidence-bound internal reviews (2026-11-12)
 
 Financial agent output is isolated from delegated CRM notes/lists. Retained source hashes and live evidence are rechecked before internal approval; actor revocation, switch-off, paused agents, tampering, expiry and changed/incomplete evidence fail closed. Internal review of an opted-out customer never authorizes contact or changes consent. See [Revenue agent reviews](REVENUE_AGENT_REVIEWS.md) for the implemented contract and remaining boundaries.
+
+## M3 durable workload supervision (2026-11-25)
+
+M3 stage checkpoints, approvals and controls commit with audit. Lease ownership, generation, state and deadlines fence execution; expected revisions and command IDs fence operator controls. Recovery cannot replay unknown provider outcomes or reset attempt/age limits. Changed financial proof, source/consent fingerprints, revoked actors and disabled policies block further work. Cancellation cannot recall an external request. Supervised tasks reject autonomous campaign/follow-up bindings; live contact and financial effects retain their independent policies.
+
+Contract, recovery matrix and operating runbook: [M3 workload supervision](M3_WORKLOAD_SUPERVISION.md). Delivery evidence: [completion report](completion-reports/2026-11-25-workload-supervision.md).

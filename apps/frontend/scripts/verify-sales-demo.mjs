@@ -385,8 +385,20 @@ try {
   await retentionCard.getByLabel('Customer ID', { exact: true }).fill(revenuePrepared.leadId);
   await retentionCard.getByLabel('Task objective', { exact: true }).fill('Review verified cancellation internally without contacting the customer.');
   await retentionCard.getByLabel('Closed Nairobi month', { exact: true }).fill('2026-07');
+  await retentionCard.getByLabel('Supervise this workload', { exact: false }).check();
   await retentionCard.getByRole('button', { name: 'Queue task', exact: true }).click();
   await page.getByRole('heading', { name: 'Execution detail', exact: true }).waitFor();
+  const recovery = await revenueFixture(api.child, 'PCC_TEST_REVENUE_INTERRUPT');
+  const workload = page.getByRole('region', { name: 'Workload stage and recovery', exact: true });
+  await workload.getByText('Recovery decision: RETRY', { exact: true }).waitFor();
+  // Respect the retained randomized backoff even if a fast poll displays it early.
+  await page.waitForTimeout(Math.max(0, Date.parse(recovery.retryAt) - Date.now()) + 25);
+  await workload.getByLabel('Workload operation', { exact: true }).selectOption('RETRY');
+  await workload.getByLabel('Operational reason', { exact: true }).fill('Retry the verified replayable read stage within its policy.');
+  await workload.getByRole('button', { name: 'Review workload operation', exact: true }).click();
+  const operationDialog = page.getByRole('dialog', { name: 'Confirm workload operation', exact: true });
+  await operationDialog.getByRole('button', { name: 'Confirm operation', exact: true }).click();
+  await operationDialog.waitFor({ state: 'hidden' });
   await revenueFixture(api.child, 'PCC_TEST_REVENUE_WORK');
   const reviewEvidence = page.getByRole('region', { name: 'Verified revenue review evidence', exact: true });
   await reviewEvidence.waitFor();
@@ -410,6 +422,19 @@ try {
   await page.getByLabel('Review reason', { exact: true }).fill('Reviewed retained sources and internal-only purpose.');
   await page.getByRole('button', { name: 'Record exact-payload decision', exact: true }).click();
   await page.getByText(/Review: COMPLETED/).waitFor();
+  // A second workload exercises the non-replayable provider boundary through the real worker.
+  await retentionCard.getByLabel('Task objective', { exact: true }).fill('Inspect a controlled provider interruption without retrying the external call.');
+  await retentionCard.getByRole('button', { name: 'Queue task', exact: true }).click();
+  await workload.getByText('Generation 0 \u00b7 attempt 0/3', { exact: true }).waitFor();
+  await revenueFixture(api.child, 'PCC_TEST_REVENUE_UNKNOWN');
+  await workload.getByText(/Recovery decision: OUTCOME UNKNOWN/).waitFor();
+  assert.equal(await workload.locator('option[value=RETRY], option[value=RESUME]').count(), 0, 'Unknown provider outcomes cannot be retried');
+  await workload.getByLabel('Workload operation', { exact: true }).selectOption('CLOSE');
+  await workload.getByLabel('Operational reason', { exact: true }).fill('Controlled provider outcome remains unknown; closed without replay.');
+  await workload.getByRole('button', { name: 'Review workload operation', exact: true }).click();
+  await operationDialog.getByRole('button', { name: 'Confirm operation', exact: true }).click();
+  await operationDialog.waitFor({ state: 'hidden' });
+  await workload.getByText(/Recorded FAILED/).waitFor();
   await page.getByRole('button', { name: 'Campaigns', exact: true }).click();
   const fixtureDb = await mongoose.createConnection(mongo.getUri('sales-browser-test')).asPromise();
   try {

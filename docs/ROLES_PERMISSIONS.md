@@ -421,3 +421,9 @@ Onboarding assistance (2026-11-04): sales.assistance.manage is an explicitly del
 ## M3 evidence-bound internal reviews (2026-11-12)
 
 Revenue Supervisor and Retention & Experience runs are restricted to real platform administrators plus SALES_ANALYTICS, not delegated CRM grants. Run/approval lists exclude financial tasks for delegates, including assigned leads. Exact fresh-admin approval records an internal review and cannot authorize outreach or billing. See [Revenue agent reviews](REVENUE_AGENT_REVIEWS.md) for the implemented contract and remaining boundaries.
+
+## M3 durable workload supervision (2026-11-25)
+
+Supervised workloads and their proposals, history and operational overview are platform-admin-only, including workloads for otherwise delegated agents. Fresh administrator assurance is required for controls. Assignment accepts active platform administrators only and never changes the requesting principal or grants access. Execution, retry and approval recheck current originating authority, configuration and evidence.
+
+Contract, recovery matrix and operating runbook: [M3 workload supervision](M3_WORKLOAD_SUPERVISION.md). Delivery evidence: [completion report](completion-reports/2026-11-25-workload-supervision.md).

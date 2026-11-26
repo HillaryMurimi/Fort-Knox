@@ -1,4 +1,5 @@
 import { Schema, model, type InferSchemaType, type Types } from "mongoose";
+import { workloadStages } from '../../modules/sales/sales-workload.policy.js';
 import {
   agentKeys,
   toolKeys,
@@ -28,6 +29,17 @@ const config = new Schema(
 export const SalesAgent = model("SalesAgent", config);
 const run = new Schema(
   {
+    supervision: { type: new Schema({
+      version: { type: Number, enum: [1], required: true }, revision: { type: Number, required: true, default: 0 },
+      generation: { type: Number, required: true, default: 0 },
+      stage: { type: String, enum: workloadStages, required: true }, stageStartedAt: { type: Date, required: true },
+      configRevision: { type: Number, required: true }, assignedTo: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+      organizationId: { type: Schema.Types.ObjectId, ref: 'Organization' }, customerHash: { type: String, required: true },
+      deadlineAt: { type: Date, required: true }, nextAt: { type: Date, required: true }, heartbeatAt: Date,
+      maxAttempts: { type: Number, required: true }, recoveryAgeMs: { type: Number, required: true }, stageTimeoutMs: { type: Number, required: true },
+      failureClass: String, escalatedAt: Date, recoveryAt: Date, resolvedAt: Date, resolution: { type: String, maxlength: 500 },
+      lastCommandId: String, lastCommandHash: String,
+    }, { _id: false, strict: 'throw' }), default: undefined },
     agent: { type: String, enum: agentKeys, required: true },
     leadId: { type: Schema.Types.ObjectId, ref: "SalesLead", required: true },
     requestedBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
@@ -60,6 +72,8 @@ const run = new Schema(
         "CANCELLED",
         "BLOCKED",
         "PAUSED",
+        "RETRY_SCHEDULED",
+        "ESCALATED",
       ],
       default: "QUEUED",
     },
@@ -88,12 +102,15 @@ run.index(
 );
 run.index({ leadId: 1, createdAt: -1 });
 run.index({ status: 1, leaseUntil: 1 });
+run.index({ 'supervision.version': 1, 'supervision.nextAt': 1, _id: 1 }, { name: 'sales_workload_due' });
+run.index({ 'supervision.version': 1, createdAt: -1, _id: -1 }, { name: 'sales_workload_recent' });
 export const SalesAgentRun = model("SalesAgentRun", run);
 export type SalesAgentRunRecord = InferSchemaType<typeof run> & {
   _id: Types.ObjectId;
 };
 const approval = new Schema(
   {
+    supervised: { type: Boolean, default: undefined },
     runId: {
       type: Schema.Types.ObjectId,
       ref: "SalesAgentRun",

@@ -52,77 +52,54 @@ export class JobService {
     });
   }
   static async recoverExpiredLeases(leaseMinutes = 10) {
-    const cutoff = new Date(Date.now() - leaseMinutes * 60_000);
-    return Job.updateMany(
-      {
-        status: "RUNNING",
-        $or: [
-          { leaseExpiresAt: { $lte: new Date() } },
-          { lockedAt: { $lte: cutoff } },
-        ],
-      },
-      {
-        $set: {
-          status: "QUEUED",
-          availableAt: new Date(),
-          lockedAt: undefined,
-          lockedBy: undefined,
-          leaseExpiresAt: undefined,
-          lastError: "Worker lease expired; job re-queued",
-        },
-      },
-    );
+    const now = new Date(), cutoff = new Date(now.getTime() - leaseMinutes * 60000);
+    const expired = { status: "RUNNING" as const, $or: [
+      { leaseExpiresAt: { $lte: now } },
+      { leaseExpiresAt: { $exists: false }, lockedAt: { $lte: cutoff } },
+    ] };
+    await Job.updateMany({ ...expired, $expr: { $gte: ['$attempts', '$maxAttempts'] } }, {
+      $set: { status: 'DEAD_LETTER', deadLetteredAt: now, failedAt: now, lastError: 'Worker lease expired; attempts exhausted' },
+      $unset: { lockedAt: 1, lockedBy: 1, leaseExpiresAt: 1 },
+    });
+    return Job.updateMany({ ...expired, $expr: { $lt: ['$attempts', '$maxAttempts'] } }, {
+      $set: { status: 'QUEUED', availableAt: now, lastError: 'Worker lease expired; recovery pending domain policy' },
+      $unset: { lockedAt: 1, lockedBy: 1, leaseExpiresAt: 1 },
+    });
   }
 
   static async runDueJobs(limit = 25, workerId = randomUUID()) {
+    await (await import('../sales/sales-workload.service.js')).SalesWorkloadService.scan();
     await this.recoverExpiredLeases();
     const results: Array<{ jobId: string; status: string }> = [];
-    for (let i = 0; i < limit; i++) {
+    for (let i = 0; i < Math.max(0, Math.min(100, limit)); i++) {
+      // A fresh token for each acquisition fences even the same worker's later claim.
+      const owner = `${workerId}:${randomUUID()}`;
       const job = await Job.findOneAndUpdate(
-        { status: "QUEUED", availableAt: { $lte: new Date() } },
-        {
-          $set: {
-            status: "RUNNING",
-            lockedAt: new Date(),
-            lockedBy: workerId,
-            leaseExpiresAt: new Date(Date.now() + 10 * 60_000),
-            startedAt: new Date(),
-          },
-          $inc: { attempts: 1 },
-        },
+        { status: "QUEUED", availableAt: { $lte: new Date() }, $expr: { $lt: ['$attempts', '$maxAttempts'] } },
+        { $set: { status: "RUNNING", lockedAt: new Date(), lockedBy: owner,
+            leaseExpiresAt: new Date(Date.now() + 600000), startedAt: new Date() }, $inc: { attempts: 1 } },
         { new: true, sort: { priority: -1, availableAt: 1 } },
       );
       if (!job) break;
+      const fence = () => ({ _id: job._id, status: 'RUNNING' as const, lockedBy: owner, attempts: job.attempts, leaseExpiresAt: { $gt: new Date() } });
+      let pending: Promise<unknown> | undefined;
+      const timer = setInterval(() => {
+        if (!pending) pending = Job.updateOne(fence(), { $set: { leaseExpiresAt: new Date(Date.now() + 600000) } }).exec().catch(() => undefined).finally(() => { pending = undefined; });
+      }, 30000);
+      timer.unref();
       try {
         await this.execute(job);
-        job.status = "SUCCEEDED";
-        job.completedAt = new Date();
-        job.set("lockedAt", undefined);
-        job.set("lockedBy", undefined);
-        job.set("leaseExpiresAt", undefined);
-        await job.save();
-        results.push({ jobId: String(job._id), status: "SUCCEEDED" });
+        const saved = await Job.updateOne(fence(), { $set: { status: 'SUCCEEDED', completedAt: new Date() }, $unset: { lockedAt: 1, lockedBy: 1, leaseExpiresAt: 1 } });
+        results.push({ jobId: String(job._id), status: saved.modifiedCount ? 'SUCCEEDED' : 'STALE_OWNER' });
       } catch (error) {
-        const message =
-          error instanceof Error ? error.message : "Unknown job failure";
-        if (job.attempts < job.maxAttempts) {
-          job.status = "QUEUED";
-          job.availableAt = new Date(
-            Date.now() + Math.min(3600000, 2 ** job.attempts * 1000),
-          );
-          job.lastError = message;
-        } else {
-          job.status = "DEAD_LETTER";
-          job.failedAt = new Date();
-          job.deadLetteredAt = new Date();
-          job.lastError = message;
-        }
-        job.set("lockedAt", undefined);
-        job.set("lockedBy", undefined);
-        job.set("leaseExpiresAt", undefined);
-        await job.save();
-        results.push({ jobId: String(job._id), status: job.status });
-      }
+        const retry = job.attempts < job.maxAttempts;
+        const saved = await Job.updateOne(fence(), { $set: {
+          status: retry ? 'QUEUED' : 'DEAD_LETTER',
+          ...(retry ? { availableAt: new Date(Date.now() + Math.min(3600000, 2 ** job.attempts * 1000)) } : { failedAt: new Date(), deadLetteredAt: new Date() }),
+          lastError: error instanceof AppError ? error.code : 'JOB_EXECUTION_FAILED',
+        }, $unset: { lockedAt: 1, lockedBy: 1, leaseExpiresAt: 1 } });
+        results.push({ jobId: String(job._id), status: saved.modifiedCount ? retry ? 'QUEUED' : 'DEAD_LETTER' : 'STALE_OWNER' });
+      } finally { clearInterval(timer); await pending; }
     }
     return results;
   }
@@ -201,8 +178,8 @@ export class JobService {
     }
     if (job.type === 'sales.agent.execute') {
       const { objectId } = await import('../sales/sales-success.schemas.js');
-      const payload = job.payload as { runId?: unknown };
-      await (await import('../sales/sales-agent.service.js')).SalesAgentService.execute(objectId.parse(payload?.runId));
+      const payload = z.object({ runId: objectId, generation: z.number().int().nonnegative().optional() }).strict().parse(job.payload);
+      await (await import('../sales/sales-agent.service.js')).SalesAgentService.execute(payload.runId, payload.generation);
       return;
     }
     if (job.type === 'sales.autonomous.email') {

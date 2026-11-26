@@ -52,3 +52,9 @@ Unit tests cover exact large amounts, Nairobi month/quarter/year boundaries, mis
 ## M3 evidence-bound internal reviews (2026-11-12)
 
 The existing agent workspace now consumes qualified movement evidence for administrator-only internal Revenue Supervisor/Retention reviews. This does not change Revenue calculations, monetary attribution or provider completeness, and grants no contact or financial authority. See [Revenue agent reviews](REVENUE_AGENT_REVIEWS.md) for the implemented contract and remaining boundaries.
+
+## M3 durable workload supervision (2026-11-25)
+
+The M3 workload layer consumes the existing qualified financial-review sources. Stage recovery revalidates ledger completeness and current authority; it does not create a second revenue model or infer movement from forecasts. Operational counts and latency are explicitly bounded samples, separate from financial metrics.
+
+Contract, recovery matrix and operating runbook: [M3 workload supervision](M3_WORKLOAD_SUPERVISION.md). Delivery evidence: [completion report](completion-reports/2026-11-25-workload-supervision.md).

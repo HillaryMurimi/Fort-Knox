@@ -1,3 +1,5 @@
+import { SalesWorkloadService } from '../src/modules/sales/sales-workload.service.js';
+import { AppError } from '../src/core/errors/AppError.js';
 // Test-only HTTP fixture server used by the real browser verification script.
 import { PlatformSwitch } from "../src/database/models/PlatformSwitch.js";
 import { setOtpTestDelivery } from "../src/modules/auth/otp-delivery.js";
@@ -111,16 +113,29 @@ const server = createApp().listen(env.PORT, "127.0.0.1", () =>
 );
 // Private parent-process commands only; no HTTP endpoint or production provider override.
 let revenueFixtureLead: string | undefined;
+let interruptRevenueProvider = false;
 process.on('message', async (message: { type?: string; id?: string }) => {
-  if (!message.id || !['PCC_TEST_REVENUE_PREPARE', 'PCC_TEST_REVENUE_WORK'].includes(message.type ?? '')) return;
+  if (!message.id || !['PCC_TEST_REVENUE_PREPARE', 'PCC_TEST_REVENUE_WORK', 'PCC_TEST_REVENUE_INTERRUPT', 'PCC_TEST_REVENUE_UNKNOWN'].includes(message.type ?? '')) return;
   try {
-    if (message.type === 'PCC_TEST_REVENUE_WORK') {
+    if (message.type !== 'PCC_TEST_REVENUE_PREPARE') {
       if (!revenueFixtureLead) throw new Error('Prepare the private fixture first');
-      const run = await SalesAgentRun.findOne({ leadId: revenueFixtureLead, agent: 'RETENTION_EXPERIENCE', status: 'QUEUED' }).orFail();
+      const run = await SalesAgentRun.findOne({ leadId: revenueFixtureLead, agent: 'RETENTION_EXPERIENCE', status: 'QUEUED' }).sort({ createdAt: -1 }).orFail();
+      if (message.type === 'PCC_TEST_REVENUE_INTERRUPT') {
+        const claim = await SalesWorkloadService.acquire(String(run._id), run.supervision!.generation);
+        if (!claim) throw new Error('Workload was not acquired');
+        await SalesWorkloadService.validate(claim);
+        await SalesWorkloadService.checkpoint(claim, claim.leaseOwner!, 'CONTEXT');
+        await SalesAgentRun.updateOne({ _id: run._id, leaseOwner: claim.leaseOwner }, { $set: { leaseUntil: new Date(0), 'supervision.nextAt': new Date(0) } });
+        await SalesWorkloadService.scan();
+        const recovered = await SalesAgentRun.findById(run._id);
+        if (recovered?.status !== 'RETRY_SCHEDULED') throw new Error('Safe read-stage recovery was not scheduled');
+        process.send?.({ type: 'PCC_TEST_REVENUE_RESULT', id: message.id, retryAt: recovered.supervision!.nextAt }); return;
+      }
+      interruptRevenueProvider = message.type === 'PCC_TEST_REVENUE_UNKNOWN';
       // Isolate the intended synthetic task from unrelated jobs left by earlier browser stories.
-      await Job.updateOne({ type: 'sales.agent.execute', 'payload.runId': String(run._id), status: 'QUEUED' }, { $set: { priority: 1000 } });
+      await Job.updateOne({ type: 'sales.agent.execute', 'payload.runId': String(run._id), ...(run.supervision ? { 'payload.generation': run.supervision.generation } : {}), status: 'QUEUED' }, { $set: { priority: 1000 } });
       await JobService.runDueJobs(1);
-      if ((await SalesAgentRun.findById(run._id))?.status !== 'AWAITING_APPROVAL') throw new Error('Revenue worker did not produce a reviewable proposal');
+      if ((await SalesAgentRun.findById(run._id))?.status !== (message.type === 'PCC_TEST_REVENUE_UNKNOWN' ? 'ESCALATED' : 'AWAITING_APPROVAL')) throw new Error('Revenue worker did not produce a reviewable proposal');
       process.send?.({ type: 'PCC_TEST_REVENUE_RESULT', id: message.id });
       return;
     }
@@ -132,9 +147,9 @@ process.on('message', async (message: { type?: string; id?: string }) => {
     const lead = await SalesSuccessService.create(auth, { name: 'Revenue browser review', email: 'revenue-browser@example.test', properties: 1, units: '50', challenge: 'Controlled internal review', source: 'Browser test' });
     await revenueReviewFixture(lead.id, user._id);
     revenueFixtureLead = lead.id;
-    for (const key of ['SALES_AI_RUNTIME', 'SALES_APPROVALS', 'SALES_AGENT_RETENTION_EXPERIENCE']) await PlatformSwitch.updateOne({ key }, { $set: { enabled: true, mode: 'ON' }, $setOnInsert: { kind: 'FEATURE', name: key, description: 'Private test only' } }, { upsert: true });
+    for (const key of ['SALES_WORKLOAD_SUPERVISION', 'SALES_AI_RUNTIME', 'SALES_APPROVALS', 'SALES_AGENT_RETENTION_EXPERIENCE']) await PlatformSwitch.updateOne({ key }, { $set: { enabled: true, mode: 'ON' }, $setOnInsert: { kind: 'FEATURE', name: key, description: 'Private test only' } }, { upsert: true });
     await SalesAgentService.configure(auth, 'RETENTION_EXPERIENCE', { revision: 0, enabled: true, paused: false, maxDailyRuns: 20, maxOutputTokens: 1500, maxDailyTokens: 1000000, dailyBudgetMicroUsd: 0 });
-    setSalesModelTestProvider({ configured: () => true, generate: async () => ({ output: { summary: 'Controlled internal cancellation review', evidence: ['Retained cancellation movement'], confidence: 'LOW', limitation: 'Cause and provider completeness are unknown.', action: { tool: 'REVENUE_REVIEW', reason: 'Verified cancellation', text: 'Investigate retained evidence internally; no contact or billing action.', subject: null, sourceUrls: [] } }, requestId: 'browser-revenue-review', model: 'controlled-test-only', inputTokens: 100, outputTokens: 100 }) });
+    setSalesModelTestProvider({ configured: () => true, generate: async () => { if (interruptRevenueProvider) { interruptRevenueProvider = false; throw new AppError(503, 'AI_TIMEOUT', 'Controlled unknown provider outcome'); } return ({ output: { summary: 'Controlled internal cancellation review', evidence: ['Retained cancellation movement'], confidence: 'LOW', limitation: 'Cause and provider completeness are unknown.', action: { tool: 'REVENUE_REVIEW', reason: 'Verified cancellation', text: 'Investigate retained evidence internally; no contact or billing action.', subject: null, sourceUrls: [] } }, requestId: 'browser-revenue-review', model: 'controlled-test-only', inputTokens: 100, outputTokens: 100 }); } });
     process.send?.({ type: 'PCC_TEST_REVENUE_RESULT', id: message.id, leadId: lead.id });
   } catch (error) { process.send?.({ type: 'PCC_TEST_REVENUE_RESULT', id: message.id, error: error instanceof Error ? error.message : 'Fixture failure' }); }
 });

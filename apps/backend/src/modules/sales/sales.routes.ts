@@ -62,6 +62,8 @@ salesRouter.get('/success/agents', asyncHandler(success.agents));
 salesRouter.patch('/success/agents/:key', asyncHandler(agents.configure));
 salesRouter.post('/success/agent-runs', asyncHandler(agents.create));
 salesRouter.get('/success/agent-runs', asyncHandler(agents.list));
+salesRouter.get('/success/agent-runs/overview', asyncHandler(agents.workloadOverview));
+salesRouter.get('/success/agent-runs/:runId/history', asyncHandler(agents.workloadHistory));
 salesRouter.get('/success/agent-runs/:runId', asyncHandler(agents.view));
 salesRouter.post('/success/agent-runs/:runId/control', asyncHandler(agents.control));
 salesRouter.get('/success/approvals', asyncHandler(agents.approvals));

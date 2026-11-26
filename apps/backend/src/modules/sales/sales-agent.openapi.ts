@@ -40,6 +40,8 @@ const op = (summary: string, name?: string, schema?: z.ZodType) => ({
     : {}),
 });
 export const salesAgentPaths = {
+  '/sales/success/agent-runs/overview': { get: op('Platform administrators inspect supervised workload state and actual worker heartbeat; no delegate access') },
+  '/sales/success/agent-runs/{runId}/history': { get: op('Platform-only stage, recovery and assignment audit history; page query, 20 per page', 'runId') },
   '/sales/success/customers/{id}/assistance': { get: op('List scoped onboarding assistance, 20 per page; requires onboarding and notes read', 'id') },
   '/sales/success/customers/{id}/assistance/{requestId}/controls': { post: { ...op('Assigned authorized staff manage assistance; assignment requires fresh SUPER_ADMIN; completion never modifies payment or subscription', undefined, assistanceControlSchema), parameters: ['id', 'requestId'].map(name => ({ name, in: 'path', required: true, schema: { type: 'string' } })) } },
   '/sales/success/approvals/{approvalId}/import-customer': { post: op('Fresh SUPER_ADMIN imports explicitly reviewed CRM fields from an approved exact-source research proposal; consent remains UNKNOWN', 'approvalId', researchImportSchema) },
@@ -66,7 +68,7 @@ export const salesAgentPaths = {
   },
   "/sales/success/agent-runs/{runId}/control": {
     post: op(
-      "Pause, cancel or resume an authorized task; stale in-flight results are fenced",
+      "Control existing tasks; supervised workloads require fresh platform administrator, revision and commandId. RETRY, REASSIGN, ESCALATE and CLOSE cannot replay unknown provider outcomes. Reassignment requires an active platform administrator ID.",
       "runId",
       runControlSchema,
     ),

@@ -9,7 +9,7 @@ const instance = randomUUID();
 let writeFailures = 0;
 let lastFailureAt: Date | null = null;
 export const telemetryHealth = () => ({ writeFailures, lastFailureAt });
-export type SignalKind = 'AUTH_FAILURE' | 'AUTHORIZATION_DENIAL' | 'CROSS_ORGANIZATION_DENIAL' | 'OTP_REQUEST' | 'OTP_VERIFIED' | 'OTP_FAILURE' | 'OTP_LOCKED' | 'SWITCH_DENIED';
+export type SignalKind = 'AUTH_FAILURE' | 'AUTHORIZATION_DENIAL' | 'CROSS_ORGANIZATION_DENIAL' | 'OTP_REQUEST' | 'OTP_VERIFIED' | 'OTP_FAILURE' | 'OTP_LOCKED' | 'SWITCH_DENIED' | 'WORKLOAD_STALE_WORKER' | 'WORKLOAD_HEARTBEAT_FAILED';
 export function signalKinds(path: string, status: number, code?: string): SignalKind[] {
   const kinds: SignalKind[] = [];
   if (status === 401) kinds.push('AUTH_FAILURE');
