@@ -2,7 +2,7 @@
 
 ## A. Executive verdict
 
-**PARTIAL: local acceptance passed; publication and exact-SHA hosted acceptance remain pending.**
+**M3 ENGINEERING COMPLETE.** Local acceptance and all three hosted Quality jobs passed on exact implementation SHA `e47d04cf571d2b9de850a5abcbfba960bad4a5b6`. Hosted acceptance completed on **2026-11-26 at 12:07:31 Africa/Nairobi**. This is not production or live-provider authorization.
 Continued on 2026-11-26, Africa/Nairobi. This report distinguishes engineering
 acceptance from deployment or live-provider authorization. No staging or
 production deployment, owner database mutation or live outbound activation is
@@ -11,8 +11,7 @@ authorized or performed by this delivery.
 ## B. Repository state
 
 Started on `main` at `5078b2f809a58546b9e2e832df5adc510102f95f`.
-Existing untracked `.continue/` is excluded and untouched. Implementation and
-remote-main SHAs will be recorded after verification and safe normal push.
+Implementation `e47d04cf571d2b9de850a5abcbfba960bad4a5b6` was committed and pushed normally to `main`; `git ls-remote origin refs/heads/main` confirmed that exact SHA. No force push, branch-protection bypass or competing changes were integrated. The tracked working tree was clean after publication; existing untracked `.continue/` is excluded and untouched. A documentation-only acceptance follow-up records this completed workflow and leaves implementation unchanged; its commit is available in this report's Git history.
 
 ## C. Architecture findings
 
@@ -86,13 +85,21 @@ Refreshed root lint passed on 2026-11-26: **809 backend warnings / 27 frontend w
 
 The sales browser journey passed on 2026-11-25, including real-worker read-stage recovery, current source review, exact-payload approval, unknown-provider escalation and closure. The first browser attempt exposed an ambiguous select accessible name and duplicate sibling React keys; explicit control labeling and a distinct workload component key fixed these without relaxing assertions. Recovery waits for its persisted randomized backoff. Responsive assertions cover 320/390/834/1440 widths in both themes; light 320 and dark 390 source-review screenshots were visually inspected.
 
-On 2026-11-26 the administrator browser journey also passed password/selected OTP, bypass denial/logout, all sidebar destinations, malformed control-plane recovery, plans, retained Morning Brief, critical action and organization drill-down on desktop/mobile with demo interception disabled. Root production builds and root typecheck passed on the final source. Hosted workflow links remain pending.
+On 2026-11-26 the administrator browser journey also passed password/selected OTP, bypass denial/logout, all sidebar destinations, malformed control-plane recovery, plans, retained Morning Brief, critical action and organization drill-down on desktop/mobile with demo interception disabled. Root production builds and root typecheck passed on the final source. Static certification was refreshed successfully on the final source with the same 39 routes / 172 permissions / 13 critical paths.
+
+**Hosted exact-SHA acceptance:** [Quality 45787967936](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/45787967936) completed successfully for `e47d04cf571d2b9de850a5abcbfba960bad4a5b6`:
+
+- [Backend](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/45787967936/job/139799493128): typecheck, lint, **614 default passes / 445 gated skips**, **452 full E2E passes / zero skips**, build and CERTIFIED_STATIC passed. Default gated cases were exercised by the separate E2E job step.
+- [Frontend](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/45787967936/job/139799493342): typecheck, lint, **352 tests**, production build and all three browser journeys passed on Linux Chrome, including **66 status tests / 12 responsive theme cases** and supervised financial-source recovery/approval/unknown-outcome closure.
+- [Coolify images](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/45787967936/job/139799493558): synthetic image builds and smoke checks passed. This job did not deploy to an owner environment.
 Synthetic providers and replica-set fixtures establish engineering behavior,
 not live provider delivery, production throughput or customer financial results.
 
 Next.js was patched from 16.4.3 to 16.4.6 after the production audit flagged affected versions through 16.4.4. See the [upstream advisory](https://github.com/vercel/next.js/security/advisories/GHSA-f3mh-rxg3-f5g2) and [release](https://github.com/vercel/next.js/releases/tag/v16.4.6). No broad dependency upgrade was performed.
 
 ## H. Files
+
+Implementation inventory: **39 files: 8 added, 31 modified, zero deleted**. Added files are the workload policy/service, backend workload unit/E2E tests, frontend workload component/tests, workload contract/runbook and this report. Other entries below are modifications. The acceptance follow-up changes only this report, the execution tracker and the two roadmaps.
 
 ### Backend
 

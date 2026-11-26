@@ -47,6 +47,6 @@ First increment accepted 2026-11-15: [Quality 43665447703](https://github.com/Hi
 
 ## M3 durable workload supervision (2026-11-25)
 
-The central workload and stage-recovery gap is implemented for explicitly opted-in internal tasks. Historical runs are not silently adopted. Unknown provider outcomes remain non-replayable and require human reconciliation. M3 acceptance is pending final verification and publication; M4 is the next connected milestone, without autonomous revenue intervention.
+The central workload and stage-recovery gap is implemented for explicitly opted-in internal tasks. Historical runs are not silently adopted. Unknown provider outcomes remain non-replayable and require human reconciliation. M3 engineering acceptance completed on 2026-11-26: exact implementation `e47d04cf571d2b9de850a5abcbfba960bad4a5b6` is on remote main and [Quality 45787967936](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/45787967936) passed all three jobs. Supervision defaults OFF; no deployment, owner-database changes or live outreach were performed. M4 is the next connected milestone, without autonomous revenue intervention.
 
 Contract, recovery matrix and operating runbook: [M3 workload supervision](M3_WORKLOAD_SUPERVISION.md). Delivery evidence: [completion report](completion-reports/2026-11-25-workload-supervision.md).

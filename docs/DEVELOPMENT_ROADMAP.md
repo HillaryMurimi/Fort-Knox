@@ -253,6 +253,6 @@ M3 internal financial proposal foundation is implemented; central workload/stage
 
 ## M3 durable workload supervision (2026-11-25)
 
-M3 central supervision follows the accepted evidence-bound financial-review increment. Local full-suite/browser/build/certification acceptance passed on 2026-11-26; remaining acceptance is publication and exact-SHA hosted Quality. After acceptance, M4 verifies the lead-to-payment-to-onboarding evidence chain; it must not treat completed AI tasks as earned revenue.
+M3 central supervision is engineering complete as of 2026-11-26: local acceptance and [Quality 45787967936](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/45787967936) passed backend, frontend and Coolify images on exact implementation SHA `e47d04cf571d2b9de850a5abcbfba960bad4a5b6`, verified on remote main. Deployment, target indexes and live enablement remain separately authorized owner actions. Next, M4 verifies the lead-to-payment-to-onboarding evidence chain; it must not treat completed AI tasks as earned revenue.
 
 Contract, recovery matrix and operating runbook: [M3 workload supervision](M3_WORKLOAD_SUPERVISION.md). Delivery evidence: [completion report](completion-reports/2026-11-25-workload-supervision.md).
