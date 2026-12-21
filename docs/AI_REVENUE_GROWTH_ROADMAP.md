@@ -80,3 +80,7 @@ affected periods from operators and agent reviews when evidence is incomplete.
 [Delivery and verification](completion-reports/2026-12-21-retention-conservation.md).
 The next milestone covers integration, privacy, security and experiment
 verification. No live activation or deployment is part of this work.
+
+M4 engineering acceptance completed on 21 December 2026 with
+[`b3a98cc` on main](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/50800012957). The next milestone is M5.
+Live provider completeness and production readiness remain separate checks.

@@ -1538,3 +1538,11 @@ Revenue history report reconciles customer movements and all activation
 cohorts against the monthly MRR bridge in one currency. Both revenue agents
 require the same checks. No deployment, data migration or live outbound.
 See the [completion report](completion-reports/2026-12-21-retention-conservation.md).
+
+M4 engineering accepted on 21 December 2026 at 15:31:26 Africa/Nairobi.
+Implementation `b3a98cc799b4f77278c11a098080591b69852142` was verified on remote main.
+[Quality 50800012957](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/50800012957) passed backend, frontend and Coolify image
+jobs on that SHA. This completes controlled evidence verification across
+commercial conversion, claim reconciliation, exclusive acquisition credit
+and retention. Provider completeness and rollout readiness remain unverified.
+Next is M5 integration, privacy, security and experiment verification.

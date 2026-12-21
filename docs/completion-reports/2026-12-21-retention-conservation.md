@@ -101,7 +101,18 @@ No deletions.
 
 ## Delivery
 
-Local checks passed. Remote SHA and hosted Quality await verification.
+M4 engineering acceptance completed in controlled environments.
+Implementation [`b3a98cc799b4f77278c11a098080591b69852142`](https://github.com/HillaryMurimi/Fort-Knox/commit/b3a98cc799b4f77278c11a098080591b69852142)
+was verified on remote main at 15:31 EAT on 21 December 2026 (Africa/Nairobi).
+[Quality 50800012957](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/50800012957) passed at 15:31:26 EAT on this exact SHA.
+The [backend](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/50800012957/job/156771452473) passed 629 default tests, all
+488 E2E cases and static certification. The [frontend](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/50800012957/job/156771453039)
+passed 356 tests and all three browser checks. [Coolify images](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/50800012957/job/156771453047)
+passed the synthetic build and smoke test. Local checks also passed.
+
+The supporting M4 increments cover [commercial conversions](2026-11-26-commercial-conversion-evidence.md),
+[claim reconciliation](2026-12-21-attribution-reconciliation.md) and
+[exclusive acquisition cash](2026-12-21-exclusive-acquisition-cash.md).
 
 ## Remaining work and owner actions
 
