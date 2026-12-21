@@ -733,3 +733,16 @@ Contract, recovery matrix and operating runbook: [M3 workload supervision](M3_WO
 Customer onboarding monitor adds paymentEvidenceStatus (VERIFIED/INCOMPLETE/NOT_PAID), subscriptionActive and billingEventId in verified evidence. Acquisition reporting now shares processed-provider proof and LIVE dataset scoping. Existing routes and authorization remain unchanged.
 
 Contract and remaining scope: [M4 commercial evidence](M4_COMMERCIAL_EVIDENCE.md). Verification: [delivery report](completion-reports/2026-11-26-commercial-conversion-evidence.md).
+
+## Historical conversion evidence (2026-12-21)
+
+GET `/api/v1/sales/success/revenue/attribution-reconciliation` requires a real
+platform administrator with SALES_ANALYTICS enabled. Optional `organizationId`
+and `after` are 24-character hexadecimal IDs. Unknown fields fail validation.
+The no-store response contains `asOf`, up to 20 `items`, page-local
+`reviewCount` and nullable `nextCursor`. Supply that cursor as `after` with the
+same filter to continue. Items include claimId, organizationId, milestone,
+observedAt, status (MATCHED or REVIEW_REQUIRED), issues, and nullable scoped
+invoiceId and billingEventId. No provider payload, identity data or campaign
+link tokens are returned. Each read records `sales.revenue.attribution.reviewed`.
+See [historical claim rules](M4_COMMERCIAL_EVIDENCE.md#historical-claim-review-2026-12-21).

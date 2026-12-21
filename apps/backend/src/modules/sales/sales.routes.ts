@@ -26,6 +26,7 @@ salesRouter.use((_req,res,next)=>{res.setHeader('Cache-Control','no-store');next
 salesRouter.get('/success/customers', asyncHandler(success.list));
 salesRouter.get('/success/revenue', asyncHandler(revenue.overview));
 salesRouter.get('/success/revenue/history', asyncHandler(revenue.historical));
+salesRouter.get('/success/revenue/attribution-reconciliation', asyncHandler(revenue.reconcileClaims));
 salesRouter.get('/success/revenue/movements', asyncHandler(revenue.movements));
 salesRouter.get('/success/revenue/movements/:movementId', asyncHandler(revenue.movementSource));
 salesRouter.get('/success/revenue/targets', asyncHandler(revenue.list));

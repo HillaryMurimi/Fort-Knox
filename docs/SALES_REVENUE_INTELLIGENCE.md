@@ -64,3 +64,12 @@ Contract, recovery matrix and operating runbook: [M3 workload supervision](M3_WO
 The first M4 increment brings Customer 360 and acquisition conversion reporting onto the existing processed-provider evidence join, with exact invoice totals and current paid-term qualification. New attribution retains billing-event lineage; historical claims remain unchanged. Exclusive monetary attribution and retention/baseline acceptance remain open.
 
 Contract and remaining scope: [M4 commercial evidence](M4_COMMERCIAL_EVIDENCE.md). Verification: [delivery report](completion-reports/2026-11-26-commercial-conversion-evidence.md).
+
+## Historical conversion review (2026-12-21)
+
+The Revenue workspace now includes an on-demand, audited review of payment,
+activation and completion claims. Compare each claim against the original
+registration and retained commercial sources before investigating attribution
+gaps. Page counts are independent of financial totals. The review does not
+affect target attainment, MRR, retention, agent triggers or campaign assignment.
+See [the evidence contract](M4_COMMERCIAL_EVIDENCE.md#historical-claim-review-2026-12-21).

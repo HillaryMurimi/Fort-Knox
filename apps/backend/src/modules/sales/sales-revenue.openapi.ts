@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { attributionReviewQuery } from './sales-revenue.schemas.js';
 import { createRevenueTargetSchema, updateRevenueTargetSchema, revenueQuerySchema, revenueTargetPageSchema, revenueHistoryQuery, revenueMovementQuery } from './sales-revenue.schemas.js';
 const responses = { '200': { description: 'Evidence-scoped revenue or target result; amounts are decimal minor-unit strings, unavailable actuals are null' }, '201': { description: 'Target recorded' }, '400': { description: 'Invalid date, policy or campaign' }, '401': { description: 'Authentication required' }, '403': { description: 'Platform admin required; writes require fresh dual-channel step-up' }, '404': { description: 'Target not found' }, '409': { description: 'Command or revision conflict' }, '503': { description: 'SALES_ANALYTICS disabled or production indexes missing' } };
 const op = (summary: string, body?: z.ZodType, query?: z.ZodObject, target = false) => ({ summary, tags: ['Sales revenue'], security: [{ bearerAuth: [] }], responses,
@@ -6,6 +7,10 @@ const op = (summary: string, body?: z.ZodType, query?: z.ZodObject, target = fal
   ...(body ? { requestBody: { required: true, content: { 'application/json': { schema: z.toJSONSchema(body) } } } } : {}),
 });
 export const salesRevenuePaths = {
+  '/sales/success/revenue/attribution-reconciliation': { get: {
+    ...op('Review retained commercial attribution against original sources', undefined, attributionReviewQuery),
+    description: 'Audited SUPER_ADMIN read with SALES_ANALYTICS. Up to 20 LIVE claims per snapshot in descending ID order. Pass nextCursor as after. Optional organizationId limits scope. Each item reports MATCHED or REVIEW_REQUIRED with issue codes and scoped source IDs. reviewCount covers this page only. No financial allocation, historical backfill or contact authority.',
+  } },
   '/sales/success/revenue/history': { get: { ...op('Derived monthly MRR bridges and verified activation cohorts', undefined, revenueHistoryQuery), description: 'SUPER_ADMIN and SALES_ANALYTICS required. Read-only snapshot, one currency, one to twelve Nairobi calendar months. Minor-unit decimal strings; incomplete values are null with reasons. Opening + new + reactivation + expansion - contraction - churn = closing. Cohort baseline is first verified monthly recurring value per organization; gross retention caps expansion per organization. Up to 100 reconciliation issues and 10,000 sources per collection; truncation fails closed. Does not certify provider completeness or authorize autonomous interventions.' } },
   '/sales/success/revenue/movements': { get: op('Immutable movement sources, 20 per page; LIVE organizations only', undefined, revenueMovementQuery) },
   '/sales/success/revenue/movements/{movementId}': { get: { ...op('Audited movement source drill-down; safe invoice, billing and webhook references'), parameters: [{ in: 'path', name: 'movementId', required: true, schema: { type: 'string', pattern: '^[a-fA-F0-9]{24}$' } }] } },

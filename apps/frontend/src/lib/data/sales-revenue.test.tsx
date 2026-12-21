@@ -5,6 +5,7 @@ import {
   RevenueTargetResult,
 } from "@/components/sales/sales-revenue";
 import { SalesRevenueTargetForm } from "@/components/sales/sales-revenue-target-form";
+import { AttributionReconciliation, AttributionResults } from "@/components/sales/sales-attribution-reconciliation";
 import {
   SalesRevenueHistory,
   RevenueHistoryResults,
@@ -116,6 +117,31 @@ describe("Revenue UI and exact financial presentation", () => {
     expect(html).toContain("SALES_ANALYTICS is disabled");
     expect(html).toContain("Retry revenue");
     expect(html).not.toContain("KES 0.00");
+  });
+  it("keeps attribution review opt-in and out of preview or delegated sessions", async () => {
+    expect(renderToStaticMarkup(<AttributionReconciliation />)).toContain("Review claims");
+    mocks.dev = true;
+    expect(renderToStaticMarkup(<AttributionReconciliation />)).toBe("");
+    mocks.dev = false;
+    mocks.admin = false;
+    expect(renderToStaticMarkup(<AttributionReconciliation />)).toBe("");
+    expect(mocks.enabled.every(v => !v)).toBe(true);
+    await revenueClient.reconcileClaims("a".repeat(24), "b".repeat(24));
+    expect(mocks.api).toHaveBeenLastCalledWith(
+      "/sales/success/revenue/attribution-reconciliation?organizationId=" + "a".repeat(24) + "&after=" + "b".repeat(24),
+    );
+  });
+  it("shows missing historical inventory and scoped references without claiming payment failure", () => {
+    const html = renderToStaticMarkup(<AttributionResults data={{
+      asOf: "2026-12-21T00:00:00Z", reviewCount: 1, nextCursor: null,
+      items: [{ claimId: "claim", organizationId: "owner", milestone: "ONBOARDING_COMPLETED",
+        observedAt: null, status: "REVIEW_REQUIRED", issues: ["HISTORICAL_INVENTORY_UNAVAILABLE"],
+        invoiceId: "invoice", billingEventId: null }],
+    }} />);
+    expect(html).toContain("No unit inventory snapshot");
+    expect(html).toContain("Review required");
+    expect(html).toContain("Unavailable");
+    expect(html).not.toContain("Payment failed");
   });
   it("separates unavailable actuals and forecast estimates and escapes untrusted content", () => {
     const html = renderToStaticMarkup(<RevenueTargetResult detail={detail} />);

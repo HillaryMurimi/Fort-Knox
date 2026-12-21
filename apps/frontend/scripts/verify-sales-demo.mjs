@@ -365,8 +365,9 @@ try {
   await page.getByRole('region', { name: 'Monthly MRR bridges', exact: true }).getByText(/no ledger baseline/).first().waitFor();
   // Explicit retained evidence fixture in this disposable database, not a mocked API.
   const historyDb = await mongoose.createConnection(mongo.getUri('sales-browser-test')).asPromise();
+  const reviewOrg = new mongoose.Types.ObjectId();
   try {
-    const org = new mongoose.Types.ObjectId(), sub = new mongoose.Types.ObjectId(), contract = new mongoose.Types.ObjectId();
+    const org = reviewOrg, sub = new mongoose.Types.ObjectId(), contract = new mongoose.Types.ObjectId();
     await historyDb.collection('organizations').insertOne({ _id: org, name: 'Browser ledger owner', slug: 'browser-ledger', status: 'ACTIVE' });
     await historyDb.collection('organizationcontracts').insertOne({ _id: contract, organizationId: org, status: 'SIGNED' });
     let previousEvent;
@@ -375,6 +376,13 @@ try {
       await historyDb.collection('subscriptioninvoices').insertOne({ _id: invoice, organizationId: org, subscriptionId: sub, invoiceNumber: reference, currency: 'KES', provider: 'PAYSTACK', providerInvoiceId: reference, status: 'PAID', paidAt: at, totalMinor: Number(after), amountPaid: Number(after) / 100, commercialSnapshot: { monthlyMinor: Number(after), currency: 'KES' }, ...(sequence === 1 ? { contractId: contract } : { originContractId: contract }) });
       await historyDb.collection('billingevents').insertOne({ _id: proof, organizationId: org, provider: 'PAYSTACK', type: 'INVOICE_PAID', status: 'PROCESSED', externalReference: reference, payload: { authorization_code: 'never-return-this-test-secret' } });
       await historyDb.collection('subscriptionmovements').insertOne({ _id: id, organizationId: org, subscriptionId: sub, sequence, kind, effectiveAt: at, recordedAt: at, currency: 'KES', previousMinor: before, newMinor: after, paidThrough: new Date('2099-01-01'), previousEventId: previousEvent, sourceKey: `paid:${invoice}`, sourceKind: 'VERIFIED_PAYMENT', sourceReference: reference, invoiceId: invoice, contractId: contract, billingEventId: proof, completeFromStart: true, gaps: [], dataset: 'LIVE' });
+      if (sequence === 1) {
+        const cohort = { organizationId: org, status: 'UNATTRIBUTED', reason: 'NO_CONSENTED_REFERRAL', observedAt: at };
+        await historyDb.collection('salesattributions').insertMany([
+          { ...cohort, milestone: 'REGISTERED' },
+          { ...cohort, milestone: 'PAYMENT_VERIFIED', sourceOccurredAt: at, invoiceId: invoice, contractId: contract, subscriptionId: sub },
+        ]);
+      }
       previousEvent = id;
     }
   } finally { await historyDb.close(); }
@@ -390,6 +398,17 @@ try {
   await page.keyboard.press('Escape');
   await movementDialog.waitFor({ state: 'hidden' });
   assert.equal(await page.getByRole('button', { name: 'Inspect source 2', exact: true }).evaluate(e => e === document.activeElement), true, 'Source dialog restores focus');
+  const claims = page.getByRole('region', { name: 'Conversion evidence', exact: true });
+  const orgFilter = claims.getByLabel('Organization ID (optional)');
+  await orgFilter.fill(String(new mongoose.Types.ObjectId()));
+  await claims.getByRole('button', { name: 'Review claims' }).click();
+  await claims.getByText(/No retained commercial claims found/).waitFor();
+  await orgFilter.fill(String(reviewOrg));
+  await claims.getByRole('button', { name: 'Review claims' }).click();
+  await claims.getByText('The original claim has no billing event link.', { exact: true }).waitFor();
+  await claims.getByText('Source references', { exact: true }).click();
+  await claims.getByText('Unavailable', { exact: true }).waitFor();
+  assert.ok(!(await claims.textContent()).includes('never-return-this-test-secret'));
   for (const theme of ['light', 'dark']) {
     await page.evaluate(t => { document.documentElement.classList.remove('light', 'dark'); document.documentElement.classList.add(t); }, theme);
     for (const width of [320, 390, 834, 1440]) {

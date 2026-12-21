@@ -15,7 +15,9 @@ import { createRevenueTargetSchema, updateRevenueTargetSchema, revenueTargetPoli
 import { targetPeriod, targetPerformance } from './sales-revenue.calculations.js';
 import { growthReadiness } from './sales-growth.recommendations.js';
 import { objectId } from './sales-success.schemas.js';
-import { revenueHistoryQuery, revenueMovementQuery } from './sales-revenue.schemas.js';
+import { attributionReviewQuery, revenueHistoryQuery, revenueMovementQuery } from './sales-revenue.schemas.js';
+import { attributionEvidence } from './sales-attribution-reconciliation.repository.js';
+import { reconcileAttribution } from './sales-attribution-reconciliation.js';
 import { RevenueHistoryRepository } from './revenue-history.repository.js';
 import { deriveRevenueHistory } from './revenue-history.calculations.js';
 
@@ -37,6 +39,19 @@ async function validateScope(policy: RevenueTargetPolicy) {
   if (policy.scope === 'CAMPAIGN' && !await targets.campaignExists(policy.scopeId!)) throw new AppError(400, 'CAMPAIGN_NOT_FOUND', 'Select an existing campaign');
 }
 export class SalesRevenueService {
+  static async reconcileClaims(auth: AuthenticatedUser, raw: unknown) {
+    await access(auth);
+    const selection = attributionReviewQuery.parse(raw);
+    const asOf = new Date();
+    const { claims, nextCursor } = await attributionEvidence(asOf, selection.after, selection.organizationId);
+    const items = claims.map(claim => reconcileAttribution(claim, asOf));
+    const reviewCount = items.filter(item => item.status === 'REVIEW_REQUIRED').length;
+    await AuditService.record({
+      actorUserId: auth.userId, action: 'sales.revenue.attribution.reviewed', resourceType: 'SalesAttribution',
+      metadata: { ...selection, reviewed: items.length, reviewCount },
+    });
+    return { asOf, items, nextCursor, reviewCount };
+  }
   static async historical(auth: AuthenticatedUser, raw: unknown) {
     await access(auth);
     const selection = revenueHistoryQuery.parse(raw), now = new Date();

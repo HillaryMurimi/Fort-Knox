@@ -83,10 +83,54 @@ signed-checkout and portfolio-import journey checks the monitor and deduplicated
 attribution, including rejection of premature onboarding completion. Browser
 verification renders incomplete evidence at 320/390 widths in both themes.
 
-The delivery report records executed checks and exact hosted acceptance. Remaining
-M4 work includes explicit reconciliation of legacy attribution claims, exclusive
+The first delivery report records executed checks and hosted acceptance.
+Historical claim review is described below. Remaining M4 work includes exclusive
 agent/team monetary allocation, cross-currency conservation of attribution totals,
 and retention baseline/cohort verification across complete source histories. The
 existing M2 ledger/cohorts and M3 source qualification remain authoritative; this
 increment neither invents historical evidence nor claims causal campaign revenue,
 live provider completeness, profitability or autonomous financial authority.
+
+## Historical claim review (2026-12-21)
+
+In Revenue, a platform administrator can select **Review claims** under
+**Conversion evidence**. Leave the organization field empty to review eligible
+organizations together, or enter the 24-character organization ID. This
+inspection covers all dates and currencies independently of the movement chart.
+The count refers only to the visible page. Expand **Source references** to
+compare the claim with its invoice and processed billing event. A missing
+reference stays unavailable.
+
+The service requires a real platform administrator and SALES_ANALYTICS. The
+SALES_ATTRIBUTION switch still controls new projections. Review reads existing
+records only, even when projection is paused. Each page is one snapshot read
+with a 15-second query budget. It uses descending ObjectId order and a cursor
+for the next 20 claims. The next page takes a fresh snapshot. The query joins
+the LIVE organization before pagination and limits expensive source lookups
+to 21 candidates. Claims without a resolvable LIVE organization are excluded.
+No database schema, index, credentials or worker changes are needed.
+
+The review checks consistency against the original REGISTERED row. It compares
+status, reason, lead, journey, first and last campaign, credited campaign and
+ordered tracking links. It does not replay campaign eligibility against current
+contact details or assert that a campaign caused a purchase.
+
+- PAYMENT_VERIFIED requires a date matching the invoice payment time, an
+  organization-scoped signed contract and Paystack subscription, exact invoice
+  evidence, and the retained processed billing event. Invoice, contract, currency
+  and integer total must agree with the retained settlement details. A missing
+  billingEventId remains flagged even if a matching provider reference exists
+  today. Payment and processing must be evidenced by the observation date.
+- SUBSCRIPTION_ACTIVATED additionally requires the corresponding first LIVE
+  activation movement with no gaps, a matching source, currency and monthly
+  snapshot, and effective and recorded dates no later than observation.
+  A later expiry does not invalidate an earlier activation.
+- ONBOARDING_COMPLETED receives the same source checks and always reports
+  HISTORICAL_INVENTORY_UNAVAILABLE. These attribution records do not retain a
+  dated unit inventory snapshot. Today's units cannot prove prior completion.
+
+MATCHED means the retained sources agree within these limits. REVIEW_REQUIRED
+means inspect the listed gaps. Neither result changes billing, entitlement,
+campaign credit, customer contact eligibility or agent authority. Only the
+review audit is written. This report neither totals currencies nor reallocates
+money. Exclusive allocation and cohort conservation remain separate work.

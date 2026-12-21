@@ -518,6 +518,15 @@ describe.skipIf(!process.env.RUN_E2E)(
       expect(await SalesAttribution.countDocuments({ organizationId: org, milestone: 'PAYMENT_VERIFIED' })).toBe(1);
       expect(await SalesAttribution.countDocuments({ organizationId: org, milestone: 'SUBSCRIPTION_ACTIVATED' })).toBe(1);
       expect(await SalesAttribution.countDocuments({ organizationId: org, milestone: 'ONBOARDING_COMPLETED' })).toBe(0);
+      await PlatformSwitch.create({ key: 'SALES_ANALYTICS', kind: 'FEATURE', name: 'Revenue checks', description: 'Isolated acceptance', enabled: true, mode: 'ON' });
+      const claims = await request(app).get('/api/v1/sales/success/revenue/attribution-reconciliation')
+        .auth(adminToken, { type: 'bearer' }).query({ organizationId: org });
+      expect(claims.status).toBe(200);
+      expect(claims.body.data.items).toHaveLength(2);
+      expect(claims.body.data.items).toEqual(expect.arrayContaining([
+        expect.objectContaining({ milestone: 'PAYMENT_VERIFIED', status: 'MATCHED', issues: [] }),
+        expect.objectContaining({ milestone: 'SUBSCRIPTION_ACTIVATED', status: 'MATCHED', issues: [] }),
+      ]));
       expect(await SubscriptionInvoice.findById(commercial.verificationEvidence!.invoiceId).lean()).toEqual(invoiceBeforeProjection);
       expect(
         (

@@ -94,8 +94,29 @@ export interface TargetDetail {
     };
   }[];
 }
+export interface AttributionReview {
+  asOf: string;
+  reviewCount: number;
+  nextCursor: string | null;
+  items: {
+    claimId: string;
+    organizationId: string;
+    milestone: "PAYMENT_VERIFIED" | "SUBSCRIPTION_ACTIVATED" | "ONBOARDING_COMPLETED";
+    observedAt: string | null;
+    status: "MATCHED" | "REVIEW_REQUIRED";
+    issues: string[];
+    invoiceId: string | null;
+    billingEventId: string | null;
+  }[];
+}
 const base = "/sales/success/revenue";
 export const revenueClient = {
+  reconcileClaims: (organizationId: string, after?: string) => {
+    const query = new URLSearchParams();
+    if (organizationId) query.set("organizationId", organizationId);
+    if (after) query.set("after", after);
+    return api<AttributionReview>(`${base}/attribution-reconciliation${query.size ? "?" + query : ""}`);
+  },
   history: (selection: { from: string; to: string; currency: string }) =>
     api<RevenueHistory>(`${base}/history?${new URLSearchParams(selection)}`),
   movements: (currency: string, page: number) =>

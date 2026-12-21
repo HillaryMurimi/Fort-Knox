@@ -5,6 +5,7 @@ export const minorUnits = z.string().regex(/^(0|[1-9][0-9]{0,14})$/);
 export const revenueMetrics = ['COLLECTED_CASH', 'CURRENT_MRR', 'CURRENT_ARR', 'NEW_MRR', 'RECOGNIZED_REVENUE'] as const;
 export const revenueQuerySchema = z.object({ from: z.iso.date(), to: z.iso.date(), currency: z.enum(['KES', 'USD', 'NGN', 'GHS', 'ZAR']).default('KES'), campaignId: objectId.optional() }).strict();
 const historyMonth = z.string().regex(/^(20[2-9][0-9]|2100)-(0[1-9]|1[0-2])$/);
+export const attributionReviewQuery = z.object({ after: objectId.optional(), organizationId: objectId.optional() }).strict();
 export const revenueHistoryQuery = z.object({ from: historyMonth, to: historyMonth, currency: revenueQuerySchema.shape.currency }).strict().refine(v => {
   const [fy, fm] = v.from.split('-').map(Number), [ty, tm] = v.to.split('-').map(Number);
   const distance = (ty! - fy!) * 12 + tm! - fm!;

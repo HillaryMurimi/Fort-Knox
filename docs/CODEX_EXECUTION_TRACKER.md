@@ -1502,3 +1502,12 @@ Accepted 2026-12-21 at 08:28:12 Africa/Nairobi. Implementation `ce917d4be7637c0f
 Next, reconcile historical attribution claims against retained sources without altering invoices or the original registration cohort. Exclusive monetary allocation and retention baseline verification remain open in M4. No deployment, owner database mutation, service enablement or live outbound occurred.
 
 Contract and remaining scope: [M4 commercial evidence](M4_COMMERCIAL_EVIDENCE.md). Verification: [delivery report](completion-reports/2026-11-26-commercial-conversion-evidence.md).
+
+## M4 historical attribution reconciliation (2026-12-21)
+
+Continued from main `7a7a41943c7c68efc4b1323477ae9391e18600c8`. The existing
+Revenue workspace now compares retained conversion claims with the original
+registration cohort, commercial sources and activation ledger. Review is
+read-only except for the access audit. No deployment, backfill, service
+activation or live communication. Verification is recorded in the
+[delivery report](completion-reports/2026-12-21-attribution-reconciliation.md).

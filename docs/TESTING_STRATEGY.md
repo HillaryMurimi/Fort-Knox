@@ -414,3 +414,14 @@ Contract, recovery matrix and operating runbook: [M3 workload supervision](M3_WO
 M4 commercial evidence tests reject incomplete/mismatched provider proof, cross-organization links, unsafe or underpaid exact amounts, future dates and synthetic records. Actual signed checkout, replay, expiry and partial unit setup verify downstream attribution and follow-up behavior. Customer 360 incomplete-evidence browser coverage includes 320/390 widths in both themes.
 
 Contract and remaining scope: [M4 commercial evidence](M4_COMMERCIAL_EVIDENCE.md). Verification: [delivery report](completion-reports/2026-11-26-commercial-conversion-evidence.md).
+
+## M4 historical conversion review (2026-12-21)
+
+Use the sales-revenue and landlord-onboarding replica-set E2E suites to verify
+the authenticated signed checkout, immutable replay, an expired subscription,
+mismatched settlement amounts and currencies, missing or late event evidence,
+registration drift, cross-organization references, demo exclusion, cursor
+boundaries and analytics denial. The sales browser journey loads an empty
+organization filter result and a stored legacy claim, opens source references
+and checks responsive layouts. Review results must never restore or amend
+historical invoices, create missing claims or authorize customer contact.

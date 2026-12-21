@@ -183,6 +183,111 @@ describe.skipIf(!process.env.RUN_E2E)(
         });
       return { organizationId, subscriptionId, invoiceId };
     }
+    const reviewPath = base + "/attribution-reconciliation";
+    const review = () => request(app).get(reviewPath).auth(token, { type: "bearer" });
+    async function attributedPayment() {
+      const source = await receipt({ minor: 3000001 });
+      const invoice = await SubscriptionInvoice.findById(source.invoiceId).lean().orFail();
+      const proof = await BillingEvent.findOneAndUpdate({ organizationId: source.organizationId }, {
+        $set: { processedAt: invoice.paidAt, payload: {
+          invoiceId: String(invoice._id), contractId: String(invoice.contractId), currency: invoice.currency,
+          totalMinor: invoice.totalMinor, privateData: "do-not-return-provider-data",
+        } },
+      }).orFail();
+      await OrganizationSubscription.collection.updateOne({ _id: source.subscriptionId }, {
+        $set: { provider: "PAYSTACK", status: "EXPIRED", currentPeriodEnd: invoice.paidAt },
+      });
+      const campaign = new Types.ObjectId();
+      const common = {
+        organizationId: source.organizationId, status: "ATTRIBUTED", reason: "CONSENTED_REFERRAL_AND_VERIFIED_OWNER",
+        firstCampaignId: campaign, lastCampaignId: campaign, referralCampaignId: campaign,
+        leadId: new Types.ObjectId(), journeyId: new Types.ObjectId(),
+        evidenceLinkIds: [new Types.ObjectId()], observedAt: invoice.paidAt,
+      };
+      await SalesAttribution.create({ ...common, milestone: "REGISTERED" });
+      const claim = {
+        ...common, ...source, contractId: invoice.contractId, billingEventId: proof._id,
+        milestone: "PAYMENT_VERIFIED", sourceOccurredAt: invoice.paidAt,
+      };
+      const payment = await SalesAttribution.create(claim);
+      return { source, payment, claim, invoice, proof };
+    }
+    it("reads a fixed registration cohort without changing expired subscriptions, invoices or legacy claims on replay", async () => {
+      const { claim, source, invoice } = await attributedPayment();
+      await SalesAttribution.create({ ...claim, milestone: "SUBSCRIPTION_ACTIVATED", billingEventId: undefined });
+      await SalesAttribution.create({ ...claim, milestone: "ONBOARDING_COMPLETED" });
+      const before = await SalesAttribution.find().lean();
+      const result = await review();
+      expect(result.status).toBe(200);
+      expect(result.headers["cache-control"]).toBe("no-store");
+      expect(result.body.data.reviewCount).toBe(2);
+      expect(result.body.data.items).toEqual(expect.arrayContaining([
+        expect.objectContaining({ milestone: "PAYMENT_VERIFIED", status: "MATCHED", issues: [] }),
+        expect.objectContaining({ milestone: "SUBSCRIPTION_ACTIVATED", billingEventId: null, issues: expect.arrayContaining(["BILLING_EVENT_LINK_MISSING", "ACTIVATION_UNCONFIRMED"]) }),
+        expect.objectContaining({ milestone: "ONBOARDING_COMPLETED", issues: expect.arrayContaining(["HISTORICAL_INVENTORY_UNAVAILABLE"]) }),
+      ]));
+      expect(result.text).not.toContain("do-not-return-provider-data");
+      expect(result.text).not.toContain(invoice.providerInvoiceId);
+      expect((await review()).body.data.items).toEqual(result.body.data.items);
+      expect(await AuditLog.countDocuments({ action: "sales.revenue.attribution.reviewed", actorUserId: admin.userId })).toBe(2);
+      expect(await SalesAttribution.find().lean()).toEqual(before);
+      expect(await SubscriptionInvoice.findById(invoice._id).lean()).toEqual(invoice);
+      expect((await OrganizationSubscription.findById(source.subscriptionId).orFail()).status).toBe("EXPIRED");
+    });
+    it.each([
+      ["amount", "SETTLEMENT_DETAILS_UNCONFIRMED"], ["currency", "SETTLEMENT_DETAILS_UNCONFIRMED"],
+      ["cohort", "COHORT_CONFLICT"], ["registration", "REGISTRATION_MISSING"],
+      ["late", "PROCESSING_TIME_UNCONFIRMED"], ["timestamp", "PAYMENT_TIME_CONFLICT"],
+      ["event", "BILLING_EVENT_UNCONFIRMED"], ["underpaid", "PAYMENT_UNVERIFIED"],
+    ])("flags conflicting %s without overwriting the claim", async (defect, issue) => {
+      const { payment, proof, invoice } = await attributedPayment();
+      if (defect === "amount") await BillingEvent.updateOne({ _id: proof._id }, { $set: { "payload.totalMinor": 3000000 } });
+      if (defect === "currency") await BillingEvent.updateOne({ _id: proof._id }, { $set: { "payload.currency": "USD" } });
+      if (defect === "late") await BillingEvent.updateOne({ _id: proof._id }, { $set: { processedAt: new Date("2099-01-01") } });
+      if (defect === "event") await BillingEvent.updateOne({ _id: proof._id }, { $set: { status: "FAILED" } });
+      if (defect === "registration") await SalesAttribution.collection.deleteOne({ milestone: "REGISTERED" });
+      if (defect === "cohort") await SalesAttribution.collection.updateOne({ _id: payment._id }, { $set: { referralCampaignId: new Types.ObjectId() } });
+      if (defect === "timestamp") await SalesAttribution.collection.updateOne({ _id: payment._id }, { $set: { sourceOccurredAt: new Date(0) } });
+      if (defect === "underpaid") await SubscriptionInvoice.collection.updateOne({ _id: invoice._id }, { $set: { amountPaid: 30000.006 } });
+      const before = await SalesAttribution.findById(payment._id).lean();
+      const result = await service.reconcileClaims(admin, {});
+      expect(result.items[0]).toMatchObject({ status: "REVIEW_REQUIRED", issues: expect.arrayContaining([issue]) });
+      expect(await SalesAttribution.findById(payment._id).lean()).toEqual(before);
+    });
+    it("never resolves another organization's sources or returns demo claims", async () => {
+      const first = await attributedPayment(), other = await attributedPayment();
+      await SalesAttribution.collection.updateOne({ _id: first.payment._id }, { $set: {
+        ...other.source, organizationId: first.source.organizationId,
+        billingEventId: other.proof._id, contractId: other.invoice.contractId,
+      } });
+      const result = await review().query({ organizationId: String(first.source.organizationId) });
+      expect(result.body.data.items).toHaveLength(1);
+      expect(result.body.data.items[0]).toMatchObject({ invoiceId: null, billingEventId: null, issues: expect.arrayContaining([
+        "INVOICE_UNAVAILABLE", "SIGNED_CONTRACT_UNCONFIRMED", "SUBSCRIPTION_UNCONFIRMED", "BILLING_EVENT_UNCONFIRMED",
+      ]) });
+      for (const id of [...Object.values(other.source), other.proof._id, other.invoice.contractId]) expect(result.text).not.toContain(String(id));
+      await Organization.updateOne({ _id: first.source.organizationId }, { $set: { "settings.platformDemoDataset": DEMO_DATASET } });
+      expect((await service.reconcileClaims(admin, { organizationId: String(first.source.organizationId) })).items).toEqual([]);
+    });
+    it("paginates missing-source claims and enforces authentication, validation, admin scope and the analytics switch", async () => {
+      expect((await request(app).get(reviewPath)).status).toBe(401);
+      await expect(service.reconcileClaims({ ...admin, isPlatformAdmin: false }, {})).rejects.toMatchObject({ statusCode: 403 });
+      for (const bad of [{ after: "invalid" }, { organizationId: "invalid" }, { limit: 100000 }])
+        expect((await review().query(bad)).status).toBe(400);
+      const orgs = Array.from({ length: 21 }, () => ({ _id: new Types.ObjectId(), slug: randomUUID() }));
+      await Organization.collection.insertMany(orgs);
+      await SalesAttribution.collection.insertMany(orgs.map(org => ({
+        organizationId: org._id, milestone: "PAYMENT_VERIFIED", observedAt: now,
+      })));
+      const first = await service.reconcileClaims(admin, {});
+      expect(first.items).toHaveLength(20);
+      expect(first.reviewCount).toBe(20);
+      const last = await service.reconcileClaims(admin, { after: first.nextCursor });
+      expect(last.nextCursor).toBeNull();
+      expect(new Set([...first.items, ...last.items].map(i => i.claimId)).size).toBe(21);
+      await PlatformSwitch.updateOne({ key: "SALES_ANALYTICS" }, { $set: { enabled: false, mode: "OFF" } });
+      expect((await review()).status).toBe(503);
+    });
     it("counts two receipts as cash but the same current subscription only once", async () => {
       const first = await receipt();
       await receipt(first);

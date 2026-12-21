@@ -40,6 +40,7 @@ const criticalPaths = [
   '/sales/organizations/{organizationId}/pilot/import/confirm',
   '/platform-control/sales-intelligence',
   '/sales/success/revenue/history',
+  '/sales/success/revenue/attribution-reconciliation',
   '/sales/success/revenue/movements',
   '/sales/success/revenue/movements/{movementId}',
 ];
