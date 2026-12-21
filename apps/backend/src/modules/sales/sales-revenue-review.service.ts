@@ -40,7 +40,13 @@ export function qualifyRevenueReview(input: {
     truncated,
   );
   const bridge = report.bridges[0];
-  if (!bridge?.complete || !bridge.reconciled || gaps.length || truncated)
+  if (
+    !bridge?.complete ||
+    !bridge.reconciled ||
+    !report.retentionChecks[0]?.reconciled ||
+    gaps.length ||
+    truncated
+  )
     throw new AppError(
       409,
       "REVENUE_EVIDENCE_INCOMPLETE",

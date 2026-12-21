@@ -395,6 +395,15 @@ try {
   const bridges = page.getByRole('region', { name: 'Monthly MRR bridges', exact: true });
   await bridges.getByText('KES 15,000.01', { exact: true }).waitFor();
   assert.equal(await bridges.getByText('Reconciled', { exact: true }).count(), 2);
+  const retentionChecks = page.getByRole('region', { name: 'Monthly retention checks' })
+    .locator('details').filter({ hasText: '2025-02' });
+  await retentionChecks.getByText('2025-02 · 1 active · KES 15,000.01', { exact: true }).click();
+  await retentionChecks.getByText('Before selected range', { exact: true }).waitFor();
+  await retentionChecks.getByText('KES 0.00', { exact: true }).waitFor();
+  assert.equal(await retentionChecks.getByText('KES 15,000.01', { exact: true }).count(), 2);
+  const expandedCohort = page.getByRole('region', { name: 'Retention cohorts', exact: true }).getByRole('row').filter({ hasText: '149.99%' });
+  await expandedCohort.getByText('KES 5,000.00', { exact: true }).waitFor();
+  assert.equal(await expandedCohort.getByText('KES 10,000.01', { exact: true }).count(), 2);
   await page.getByRole('region', { name: 'Retention cohorts', exact: true }).getByText('149.99%', { exact: true }).waitFor(); // Exact 1500001 / 1000001, truncated rather than rounded.
   await page.getByRole('button', { name: 'Inspect source 2', exact: true }).click();
   const movementDialog = page.getByRole('dialog', { name: 'Movement evidence', exact: true });

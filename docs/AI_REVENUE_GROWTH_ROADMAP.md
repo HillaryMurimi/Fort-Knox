@@ -71,3 +71,12 @@ The third M4 increment adds exclusive acquisition cash for agent and team
 targets with an explicit unallocated remainder. [Allocation rules](M4_COMMERCIAL_EVIDENCE.md#exclusive-acquisition-cash-2026-12-21)
 leave recurring revenue outside the assignment. Next, verify cohort baselines,
 customer counts and revenue retention conservation across complete histories.
+
+## M4 retention conservation (2026-12-21)
+
+The fourth increment reconciles first-activation baselines, customer counts,
+gross and net retained MRR and closing balances per currency. It withholds
+affected periods from operators and agent reviews when evidence is incomplete.
+[Delivery and verification](completion-reports/2026-12-21-retention-conservation.md).
+The next milestone covers integration, privacy, security and experiment
+verification. No live activation or deployment is part of this work.

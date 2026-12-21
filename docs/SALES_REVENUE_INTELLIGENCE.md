@@ -81,3 +81,10 @@ actuals only. A reconciled payment with a frozen winning invitation can now
 contribute to one agent and optionally its approved team. Both are views
 of one credit. The remainder stays explicit. Missing evidence never awards
 historical credit. See [eligibility and reporting rules](M4_COMMERCIAL_EVIDENCE.md#exclusive-acquisition-cash-2026-12-21).
+
+## M4 monthly retention checks (2026-12-21)
+
+Revenue now reconciles customer transitions and earlier plus selected cohort
+MRR against monthly closing balances. The original activation value is fixed
+across reporting windows. Missing evidence withholds the affected month,
+including original customer counts. See [the cohort contract](SUBSCRIPTION_REVENUE_HISTORY.md#m4-retention-verification-2026-12-21).

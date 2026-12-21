@@ -34,6 +34,209 @@ function event(
   };
 }
 describe("Immutable revenue history arithmetic", () => {
+  it("conserves earlier and selected cohorts through loss, return and a same-month cancellation", () => {
+    const other = { organizationId: "other", subscriptionId: "other" };
+    const third = { organizationId: "third", subscriptionId: "third" };
+    const rows = [
+      event(1, "ACTIVATION", "2025-12-05", "0", "9007199254740993"),
+      event(2, "RENEWAL", "2026-01-05", "9007199254740993", "9007199254740993"),
+      event(1, "ACTIVATION", "2025-12-31T21:00:00Z", "0", "101", other),
+      event(2, "CONTRACTION", "2026-01-15", "101", "80", other),
+      event(3, "EXPIRATION", "2026-02-01", "80", "0", other),
+      event(4, "REACTIVATION", "2026-03-01", "0", "122", other),
+      event(1, "ACTIVATION", "2026-01-02", "0", "99", third),
+      event(2, "EXPANSION", "2026-01-20", "99", "120", third),
+      event(3, "CANCELLATION", "2026-02-21", "120", "0", third),
+      event(4, "CANCELLATION", "2026-02-22", "0", "0", third),
+      event(1, "ACTIVATION", "2026-01-01", "0", "12345", {
+        ...third,
+        currency: "USD",
+      }),
+    ];
+    const report = deriveRevenueHistory(
+      rows,
+      [],
+      "2026-01",
+      "2026-03",
+      "KES",
+      now,
+    );
+    expect(report).toEqual(
+      deriveRevenueHistory(
+        [...rows].reverse(),
+        [],
+        "2026-01",
+        "2026-03",
+        "KES",
+        now,
+      ),
+    );
+    expect(report.retentionChecks[0]).toMatchObject({
+      openingCustomers: 1,
+      newCustomers: 2,
+      closingCustomers: 3,
+      earlierCohortsMinor: "9007199254740993",
+      selectedCohortsMinor: "200",
+      closingMinor: "9007199254741193",
+      reconciled: true,
+    });
+    expect(report.cohorts[0]).toMatchObject({
+      baselineMinor: "200",
+      grossRetainedMinor: "179",
+      lostMinor: "21",
+      aboveBaselineMinor: "21",
+      retainedMinor: "200",
+      grossRevenueRetentionPercent: "89.50",
+      netRevenueRetentionPercent: "100.00",
+    });
+    expect(report.retentionChecks[1]).toMatchObject({
+      churnedCustomers: 2,
+      closingCustomers: 1,
+      selectedCohortsMinor: "0",
+    });
+    expect(report.retentionChecks[2]).toMatchObject({
+      newCustomers: 0,
+      reactivatedCustomers: 1,
+      closingCustomers: 2,
+    });
+    expect(report.cohorts[2]).toMatchObject({
+      retainedCustomers: 1,
+      lostCustomers: 1,
+      baselineMinor: "200",
+      grossRetainedMinor: "101",
+      retainedMinor: "122",
+      customerRetentionPercent: "50.00",
+      grossRevenueRetentionPercent: "50.50",
+      netRevenueRetentionPercent: "61.00",
+    });
+    const narrower = deriveRevenueHistory(
+      rows,
+      [],
+      "2026-03",
+      "2026-03",
+      "KES",
+      now,
+    );
+    expect(narrower.retentionChecks[0]).toMatchObject({
+      earlierCohortsMinor: "9007199254741115",
+      selectedCohortsMinor: "0",
+    });
+    expect(narrower.bridges[0]).toEqual(report.bridges[2]);
+  });
+  it.each([
+    { newMinor: "0" },
+    { newMinor: "0.1" },
+    { newMinor: "-1" },
+    { paidThrough: "invalid" },
+    { kind: "UNKNOWN" },
+    { effectiveAt: "invalid" },
+  ])("rejects invalid openings %j", (override) => {
+    const first = event(1, "ACTIVATION", "2026-01-05", "0", "100", override);
+    const report = deriveRevenueHistory(
+      [first],
+      [],
+      "2026-01",
+      "2026-01",
+      "KES",
+      now,
+    );
+    expect(report.retentionChecks[0]?.reconciled).toBe(false);
+    expect(report.cohorts[0]?.baselineMinor).toBeNull();
+  });
+  it("rejects a second subscription spliced into a customer stream", () => {
+    const report = deriveRevenueHistory(
+      [
+        event(1, "ACTIVATION", "2026-01-01", "0", "100"),
+        event(2, "RENEWAL", "2026-02-01", "100", "100", {
+          subscriptionId: "foreign",
+        }),
+      ],
+      [],
+      "2026-01",
+      "2026-02",
+      "KES",
+      now,
+    );
+    expect(report.cohorts[1]?.reasons).toContain("MOVEMENT_CHAIN_INVALID");
+    expect(report.retentionChecks[1]?.closingCustomers).toBeNull();
+  });
+  it("withholds the denominator when another organization has no opening evidence", () => {
+    const opening = event(1, "ACTIVATION", "2026-01-05", "0", "100");
+    const report = deriveRevenueHistory(
+      [opening],
+      [
+        {
+          organizationId: "missing",
+          code: "MISSING_MOVEMENT",
+          effectiveAt: "2026-02-03",
+        },
+      ],
+      "2026-01",
+      "2026-02",
+      "KES",
+      now,
+    );
+    expect(report.cohorts[0]?.complete).toBe(true);
+    expect(report.cohorts[1]).toMatchObject({
+      complete: false,
+      customers: null,
+      baselineMinor: null,
+      retainedMinor: null,
+      customerRetentionPercent: null,
+      grossRevenueRetentionPercent: null,
+      netRevenueRetentionPercent: null,
+    });
+    expect(report.cohorts[1]?.reasons).toContain("MISSING_MOVEMENT");
+  });
+
+  it("rejects a second activation after churn even if the monetary bridge balances", () => {
+    const report = deriveRevenueHistory(
+      [
+        event(1, "ACTIVATION", "2026-01-02", "0", "100"),
+        event(2, "EXPIRATION", "2026-02-01", "100", "0"),
+        event(3, "ACTIVATION", "2026-02-02", "0", "100"),
+      ],
+      [],
+      "2026-01",
+      "2026-02",
+      "KES",
+      now,
+    );
+    expect(report.bridges[1]?.reasons).toContain("MOVEMENT_TRANSITION_INVALID");
+    expect(report.cohorts[1]?.retainedCustomers).toBeNull();
+  });
+
+  it("does not repair an expired term by observing another payment later", () => {
+    const rows = [
+      event(1, "ACTIVATION", "2026-01-02", "0", "100", {
+        paidThrough: "2026-01-20",
+      }),
+      event(2, "RENEWAL", "2026-02-05", "100", "100"),
+    ];
+    const report = deriveRevenueHistory(
+      rows,
+      [],
+      "2026-02",
+      "2026-02",
+      "KES",
+      now,
+    );
+    expect(report.bridges[0]?.reasons).toContain(
+      "PAID_TERM_BOUNDARY_UNRECORDED",
+    );
+  });
+
+  it("does not use future recordings as evidence of an empty closed month", () => {
+    const rows = [
+      event(1, "ACTIVATION", "2026-01-02", "0", "100", {
+        recordedAt: "2026-08-02",
+      }),
+    ];
+    expect(
+      deriveRevenueHistory(rows, [], "2026-01", "2026-01", "KES", now)
+        .bridges[0]?.closingMinor,
+    ).toBeNull();
+  });
   it("truncates fractional retention exactly and rejects broken event links", () => {
     const rows = [
       event(1, "ACTIVATION", "2026-01-05", "0", "1000001"),

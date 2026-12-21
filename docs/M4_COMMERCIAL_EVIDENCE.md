@@ -189,3 +189,11 @@ the target revision and actual for detail reads.
 Renewals, recurring snapshots, recognized revenue and retention have no agent
 or team allocation. No historical data repair, invoice updates, new provider
 calls, live activation or autonomous decisions are part of this increment.
+
+## Retention conservation (2026-12-21)
+
+The fourth increment verifies [retention baselines and conservation](SUBSCRIPTION_REVENUE_HISTORY.md#m4-retention-verification-2026-12-21)
+using the subscription movement ledger. Acquisition credit is independent of
+cohort membership. Reassigning sales activity cannot change retention.
+Historical onboarding inventory, unsupported attribution, provider completeness
+and live readiness retain the limits described above.

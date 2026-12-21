@@ -64,3 +64,53 @@ Future M3 agents must consume the qualified report and its immutable source IDs,
 3. Release matching API and worker revisions in a controlled maintenance window after separate authorization. Old writers cannot produce the new ledger; pre-release gaps stay unavailable. No destructive migration or historical backfill is included.
 4. Enable SALES_ANALYTICS only after administrator review, then inspect reconciliation against actual retained Paystack evidence. No new environment variables or API credentials are required; existing Paystack keys/webhook verification configuration remains authoritative.
 5. Independently validate real provider settlement, backup/restore, rollout/rollback and completeness before using history for customer-impacting actions. Staging, production, live payments and live outbound each retain their existing authorization boundaries.
+
+## M4 retention verification (2026-12-21)
+
+The history read model uses the existing snapshot and immutable movement
+stream. Open **Revenue → Movement & retention history**, select one currency
+and a date range, then load history. Expand a month in **Monthly retention
+checks** to compare active customer movements with the closing count and
+to see which MRR comes from customers who joined before the selected range.
+Changing the range can move a customer between those two subtotals. It
+does not reset that customer's first paid value or change closing MRR.
+
+- Count each organization once in its first verified activation month.
+  A renewal adds no customer. Churn counts transitions from positive MRR
+  to zero. Cancellation after expiry adds no second loss. Reactivation
+  restores the original customer and leaves the activation baseline intact.
+  Multiple movements in a month count at each transition. Retained and lost
+  customer counts reflect the state immediately before the month closes.
+- Opening customers plus new and reactivated customers minus churned
+  customers must equal closing customers. Monthly new MRR and new customer
+  counts must match the original values of that month's cohort.
+- For each organization, loss is the positive shortfall below its initial
+  MRR. Above-baseline MRR is the positive excess. For each cohort,
+  baseline minus loss equals gross retained MRR. Gross retained MRR plus
+  excess equals net retained MRR. Point-in-time losses and excess are
+  distinct from the movements occurring within one month.
+- The sum of all cohort closing balances must equal the monthly MRR bridge.
+  Earlier cohorts participate even when their rows fall outside the requested
+  activation months. Ratios retain the original integer truncation rules.
+
+This supersedes the earlier rule of merely excluding an unknown opening from
+cohort membership. A missing organization could change the denominator.
+An applicable gap now withholds the entire affected month, including the
+initial customer count, earlier and selected totals, percentages and cohort
+amounts. Undated gaps affect all periods. A dated gap applies from its first
+affected month. A later invoice timestamp cannot conceal an earlier movement
+conflict. A valid month with no new activations can still reconcile its
+closing MRR even though there is no new cohort to measure.
+
+Only movements recorded by the observation time can establish coverage.
+Second activations, subscription changes within a chain, unsupported
+transitions, invalid paid terms, unrecorded gaps between terms, nonpositive
+paid recurring values and invalid money cannot supply a baseline. The
+invoice evidence check uses decimal comparison before accepting an amount,
+requires an initial contract for activation, and checks the payment source
+key and kind. A source review preserves the original invoices and ledger.
+
+Supervisor and retention proposals require a reconciled selected month.
+Current-state evidence, identity, switches, approval, contact and spending
+controls remain independent. No new provider, index, repair, credentials,
+service activation, autonomous contact or financial authority is involved.

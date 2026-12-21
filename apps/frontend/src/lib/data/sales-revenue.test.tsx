@@ -234,14 +234,23 @@ describe("Revenue UI and exact financial presentation", () => {
           reconciled: false,
         },
       ],
+      retentionChecks: [{
+        month: "2026-01", reconciled: false, openingCustomers: null, newCustomers: null,
+        reactivatedCustomers: null, churnedCustomers: null, closingCustomers: null,
+        earlierCohortsMinor: null, selectedCohortsMinor: null, closingMinor: null,
+      }],
       cohorts: [
         {
           cohortMonth: "2026-01",
           month: "2026-01",
           complete: false,
           reasons: ["MISSING_PROVIDER_PROOF"],
-          customers: 1,
+          customers: null,
           retainedCustomers: null,
+          lostCustomers: null,
+          grossRetainedMinor: null,
+          lostMinor: null,
+          aboveBaselineMinor: null,
           baselineMinor: null,
           retainedMinor: null,
           customerRetentionPercent: null,
@@ -267,6 +276,33 @@ describe("Revenue UI and exact financial presentation", () => {
     expect(html).not.toContain("<script>");
     expect(html).toContain('tabindex="0"');
     expect(html).toContain("Provider completeness is not certified");
+    expect(html).toContain("Monthly retention checks");
+    expect(html).not.toContain("0 active");
+    expect(html).toContain("Gross retained MRR");
+    const checked = renderToStaticMarkup(<RevenueHistoryResults data={{
+      ...data,
+      sourceCount: 2,
+      bridges: [{
+        month: "2026-01", complete: true, reconciled: true, reasons: [],
+        openingMinor: "9007199254740993", closingMinor: "9007199254740994",
+        newMinor: "1", reactivationMinor: "0", contractionMinor: "0", expansionMinor: "0", churnedMinor: "0",
+      }],
+      retentionChecks: [{
+        month: "2026-01", reconciled: true, openingCustomers: 1, newCustomers: 1,
+        reactivatedCustomers: 0, churnedCustomers: 0, closingCustomers: 2,
+        earlierCohortsMinor: "9007199254740993", selectedCohortsMinor: "1", closingMinor: "9007199254740994",
+      }],
+      cohorts: [{
+        cohortMonth: "2026-01", month: "2026-01", complete: true, reasons: [],
+        customers: 1, retainedCustomers: 1, lostCustomers: 0, baselineMinor: "1",
+        retainedMinor: "1", grossRetainedMinor: "1", lostMinor: "0", aboveBaselineMinor: "0",
+        customerRetentionPercent: "100.00", grossRevenueRetentionPercent: "100.00", netRevenueRetentionPercent: "100.00",
+      }],
+    }} />);
+    expect(checked).toContain("2 active · KES 90,071,992,547,409.94");
+    expect(checked).toContain("Before selected range");
+    expect(checked).toContain("KES 90,071,992,547,409.93");
+    expect(checked).toContain("KES 0.01");
     await revenueClient.history({
       from: "2026-01",
       to: "2026-02",

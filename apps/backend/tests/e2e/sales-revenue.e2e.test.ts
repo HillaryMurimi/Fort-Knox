@@ -608,6 +608,12 @@ describe.skipIf(!process.env.RUN_E2E)(
       expect(history.headers['cache-control']).toBe('no-store');
       expect(history.body.data.autonomousInterventionsEnabled).toBe(false);
       expect(history.body.data.bridges[0].closingMinor).toBeNull();
+      expect(history.body.data.retentionChecks[0]).toMatchObject({
+        reconciled: false, closingCustomers: null, selectedCohortsMinor: null,
+      });
+      expect(history.body.data.cohorts[0]).toMatchObject({
+        complete: false, customers: null, grossRetainedMinor: null, lostMinor: null,
+      });
       expect(history.body.data.reconciliation.counts.MOVEMENT_SOURCE_MISSING).toBe(1);
       const source = await request(app).get(base + '/movements/' + event._id).auth(token, { type: 'bearer' });
       expect(source.status).toBe(200); expect(source.body.data.event.organization).toBeUndefined();

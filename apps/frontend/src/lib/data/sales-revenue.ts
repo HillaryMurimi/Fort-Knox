@@ -216,14 +216,30 @@ export interface RevenueHistory {
     closingMinor: string | null;
     reconciled: boolean;
   }[];
+  retentionChecks: {
+    month: string;
+    reconciled: boolean;
+    openingCustomers: number | null;
+    newCustomers: number | null;
+    reactivatedCustomers: number | null;
+    churnedCustomers: number | null;
+    closingCustomers: number | null;
+    earlierCohortsMinor: string | null;
+    selectedCohortsMinor: string | null;
+    closingMinor: string | null;
+  }[];
   cohorts: {
     cohortMonth: string;
     month: string;
     complete: boolean;
     reasons: string[];
-    customers: number;
+    customers: number | null;
     retainedCustomers: number | null;
+    lostCustomers: number | null;
     baselineMinor: string | null;
+    grossRetainedMinor: string | null;
+    lostMinor: string | null;
+    aboveBaselineMinor: string | null;
     retainedMinor: string | null;
     customerRetentionPercent: string | null;
     grossRevenueRetentionPercent: string | null;

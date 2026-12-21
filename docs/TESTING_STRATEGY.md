@@ -433,3 +433,13 @@ foreign links, missing and conflicting credit, demo isolation, company
 conservation per currency, filtered reports, target scope, overflow handling
 and the 20-row subtotal. The sales browser journey checks campaign labels,
 empty results and mixed allocated and unallocated cash in the Revenue workspace.
+
+## M4 retention verification (2026-12-21)
+
+Test history with a cohort predating the reporting range, month-boundary
+activations, multiple currencies, repeated churn, expiry and return, exact
+values above safe integer precision, offsetting expansion and contraction,
+missing organizations, fractional underpayments and late evidence conflicts.
+Exercise real transactions, replay, authenticated report reads, both proposal
+gates and the expanded monthly checks in both themes. Verify unavailable
+denominators stay null. See [the evidence rules](SUBSCRIPTION_REVENUE_HISTORY.md#m4-retention-verification-2026-12-21).

@@ -225,7 +225,44 @@ describe.skipIf(!process.env.RUN_E2E)(
       ).toBe(true);
       expect(history.bridges[4]?.churnedMinor).toBe("12000");
       expect(history.bridges[5]?.reactivationMinor).toBe("13000");
+      expect(history.retentionChecks[4]).toMatchObject({
+        reconciled: true, openingCustomers: 1, churnedCustomers: 1, closingCustomers: 0,
+      });
+      expect(history.retentionChecks[5]).toMatchObject({
+        reconciled: true, newCustomers: 0, reactivatedCustomers: 1, closingCustomers: 1,
+        earlierCohortsMinor: "0", selectedCohortsMinor: "13000",
+      });
+      expect(history.cohorts[5]).toMatchObject({
+        cohortMonth: "2026-01", month: "2026-06", customers: 1, retainedCustomers: 1,
+        baselineMinor: "10000", grossRetainedMinor: "10000", aboveBaselineMinor: "3000",
+        grossRevenueRetentionPercent: "100.00", netRevenueRetentionPercent: "130.00",
+      });
     });
+    it.each(["fraction", "renewal-origin", "source-kind", "late-conflict"])(
+      "withholds activation and cohort evidence for %s without repairing invoices", async defect => {
+        const id = await payment("2026-01-01", "2026-03-01", 10000, { activation: true });
+        if (defect === "fraction") await SubscriptionInvoice.collection.updateOne(
+          { _id: id }, { $set: { amountPaid: 99.999 } },
+        );
+        if (defect === "renewal-origin") await SubscriptionInvoice.collection.updateOne(
+          { _id: id }, { $unset: { contractId: 1 }, $set: { originContractId: contract } },
+        );
+        if (defect === "source-kind") await SubscriptionMovement.collection.updateOne(
+          { invoiceId: id }, { $set: { sourceKind: "AUTHORIZED_CANCELLATION" } },
+        );
+        if (defect === "late-conflict") await SubscriptionInvoice.collection.updateOne(
+          { _id: id }, { $set: { paidAt: new Date("2026-02-02"), "commercialSnapshot.monthlyMinor": 20000 } },
+        );
+        const before = await SubscriptionInvoice.findById(id).lean();
+        const now = new Date();
+        const evidence = await RevenueHistoryRepository.load("KES", now);
+        const report = deriveRevenueHistory(evidence.events, evidence.gaps, "2026-01", "2026-02", "KES", now);
+        expect(evidence.gaps.length).toBeGreaterThan(0);
+        expect(report.cohorts[0]).toMatchObject({ complete: false, baselineMinor: null, retainedCustomers: null });
+        expect(report.retentionChecks[0]?.reconciled).toBe(false);
+        expect(await SubscriptionInvoice.findById(id).lean()).toEqual(before);
+      },
+    );
     it("serializes concurrent expiry, preserves source drill-down, and blocks invoice/history mutation", async () => {
       await payment("2026-01-01", "2026-02-01", 10000, { activation: true });
       const command = {

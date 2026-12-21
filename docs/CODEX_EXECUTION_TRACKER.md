@@ -1530,3 +1530,11 @@ Verified on remote main at 14:22 EAT, 21 December 2026. Implementation
 `b91f70e0dbbe7aa08b84688184df2fb636006702` passed [Quality 50788242628](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/50788242628)
 for backend, frontend and Coolify images. Next in M4, verify retention
 cohort baselines, customer counts and revenue conservation per currency.
+
+## M4 retention conservation (2026-12-21)
+
+Continued from main `673ac8e74a1c85e1150fb7db5c83d11ac93b4b84`. The existing
+Revenue history report reconciles customer movements and all activation
+cohorts against the monthly MRR bridge in one currency. Both revenue agents
+require the same checks. No deployment, data migration or live outbound.
+See the [completion report](completion-reports/2026-12-21-retention-conservation.md).

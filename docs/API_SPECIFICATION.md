@@ -758,3 +758,15 @@ credits include agent and nullable team. Other totals the remaining assigned
 rows. Agent and team COLLECTED_CASH target details now return the exact
 matching amount or null when unsupported or missing. Existing administrator,
 step-up and switch checks still apply. See [rules](M4_COMMERCIAL_EVIDENCE.md#exclusive-acquisition-cash-2026-12-21).
+
+## M4 retention verification (2026-12-21)
+
+GET `/api/v1/sales/success/revenue/history` adds `retentionChecks` in month
+order with month, reconciled, openingCustomers, newCustomers,
+reactivatedCustomers, churnedCustomers, closingCustomers,
+earlierCohortsMinor, selectedCohortsMinor and closingMinor. Cohort rows add
+lostCustomers, lostMinor, grossRetainedMinor and aboveBaselineMinor.
+The `customers` field is now nullable when membership is unverified. Amounts remain
+decimal minor-unit strings. Failed checks return null measures and expose
+reasons on the matching bridge and cohort rows. The existing authorization,
+audit, range, currency and no-store rules apply. See [retention verification](SUBSCRIPTION_REVENUE_HISTORY.md#m4-retention-verification-2026-12-21).

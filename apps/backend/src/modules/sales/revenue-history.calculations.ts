@@ -36,7 +36,7 @@ export function nextMonth(month: string, offset = 1) {
     .slice(0, 7);
 }
 const amount = (value: string) => {
-  if (!/^(0|[1-9][0-9]{0,29})$/.test(value))
+  if (typeof value !== "string" || !/^(0|[1-9][0-9]{0,29})$/.test(value))
     throw new Error("INVALID_MOVEMENT_MONEY");
   return BigInt(value);
 };
@@ -60,6 +60,7 @@ function streamGaps(events: MovementEvidence[], at: number): string[] {
       e.sequence !== (prior?.sequence ?? 0) + 1 ||
       (prior &&
         (e.previousMinor !== prior.newMinor ||
+          e.subscriptionId !== prior.subscriptionId ||
           e.currency !== prior.currency ||
           Date.parse(e.effectiveAt) <= Date.parse(prior.effectiveAt)))
     )
@@ -68,9 +69,45 @@ function streamGaps(events: MovementEvidence[], at: number): string[] {
       reasons.add("MOVEMENT_LINK_INVALID");
     if (!prior && (e.kind !== "ACTIVATION" || e.previousMinor !== "0"))
       reasons.add("OPENING_HISTORY_MISSING");
+    if (
+      e.sourceKind === "PAID_TERM_BOUNDARY" &&
+      Date.parse(prior?.paidThrough ?? "") !== Date.parse(e.effectiveAt)
+    )
+      reasons.add("PAID_TERM_BOUNDARY_CONFLICT");
+    if (
+      prior &&
+      prior.newMinor !== "0" &&
+      Date.parse(prior.paidThrough ?? "") < Date.parse(e.effectiveAt)
+    ) {
+      reasons.add("PAID_TERM_BOUNDARY_UNRECORDED");
+      reasons.add("PAID_TERM_GAP");
+    }
+    if (
+      e.newMinor !== "0" &&
+      !(Date.parse(e.paidThrough ?? "") > Date.parse(e.effectiveAt))
+    )
+      reasons.add("PAID_TERM_INVALID");
     try {
       const before = amount(e.previousMinor ?? "0"),
         after = amount(e.newMinor);
+      if (
+        (e.kind === "ACTIVATION" && prior) ||
+        (e.kind === "REACTIVATION" && !prior) ||
+        (["RENEWAL", "CONTRACTION", "EXPANSION"].includes(e.kind) &&
+          before === 0n) ||
+        ![
+          "ACTIVATION",
+          "REACTIVATION",
+          "RENEWAL",
+          "CONTRACTION",
+          "EXPANSION",
+          "CANCELLATION",
+          "EXPIRATION",
+        ].includes(e.kind)
+      )
+        reasons.add("MOVEMENT_TRANSITION_INVALID");
+      if (after === 0n && !["CANCELLATION", "EXPIRATION"].includes(e.kind))
+        reasons.add("NONPOSITIVE_RECURRING_VALUE");
       if (
         (["CANCELLATION", "EXPIRATION"].includes(e.kind) && after !== 0n) ||
         (e.kind === "EXPANSION" && after <= before) ||
@@ -92,6 +129,67 @@ function streamGaps(events: MovementEvidence[], at: number): string[] {
   return [...reasons];
 }
 
+function emptyCohort() {
+  return {
+    customers: 0,
+    retainedCustomers: 0,
+    lostCustomers: 0,
+    baseline: 0n,
+    retained: 0n,
+    gross: 0n,
+    lost: 0n,
+    excess: 0n,
+  };
+}
+type Cohort = ReturnType<typeof emptyCohort>;
+
+// Compare each organization to its own activation value before aggregating.
+// A larger account's expansion must never offset another account's losses in GRR.
+function addMember(group: Cohort, initial: bigint, current: bigint) {
+  group.customers++;
+  if (current > 0n) group.retainedCustomers++;
+  else group.lostCustomers++;
+  group.baseline += initial;
+  group.retained += current;
+  group.gross += current < initial ? current : initial;
+  if (current < initial) group.lost += initial - current;
+  else group.excess += current - initial;
+}
+
+function cohortResult(
+  cohortMonth: string,
+  month: string,
+  group: Cohort | undefined,
+  issues: string[],
+) {
+  const reasons = [...issues];
+  if (!group && !reasons.length) reasons.push("NO_VERIFIED_COHORT");
+  const verified = reasons.length ? undefined : group;
+  return {
+    cohortMonth,
+    month,
+    complete: !!verified,
+    reasons,
+    customers: verified?.customers ?? null,
+    retainedCustomers: verified?.retainedCustomers ?? null,
+    lostCustomers: verified?.lostCustomers ?? null,
+    baselineMinor: verified?.baseline.toString() ?? null,
+    retainedMinor: verified?.retained.toString() ?? null,
+    grossRetainedMinor: verified?.gross.toString() ?? null,
+    lostMinor: verified?.lost.toString() ?? null,
+    aboveBaselineMinor: verified?.excess.toString() ?? null,
+    customerRetentionPercent: verified
+      ? percent(BigInt(verified.retainedCustomers), BigInt(verified.customers))
+      : null,
+    grossRevenueRetentionPercent: verified
+      ? percent(verified.gross, verified.baseline)
+      : null,
+    netRevenueRetentionPercent: verified
+      ? percent(verified.retained, verified.baseline)
+      : null,
+  };
+}
+
 /** Exact, deterministic read model; no catalog, forecast or current-price inference. */
 export function deriveRevenueHistory(
   events: MovementEvidence[],
@@ -103,39 +201,39 @@ export function deriveRevenueHistory(
   truncated = false,
 ) {
   const streams = new Map<string, MovementEvidence[]>();
-  for (const e of events
+  const observed = events
     .filter(
       (e) =>
         e.currency === currency && Date.parse(e.recordedAt) <= now.getTime(),
     )
-    .sort((a, b) => a.sequence - b.sequence)) {
-    const key = e.organizationId;
-    streams.set(key, [...(streams.get(key) ?? []), e]);
+    .sort((a, b) => a.sequence - b.sequence);
+  for (const event of observed) {
+    const stream = streams.get(event.organizationId);
+    if (stream) stream.push(event);
+    else streams.set(event.organizationId, [event]);
   }
-  const relevantGaps = (at: number, org?: string) =>
-    gaps
-      .filter(
-        (g) =>
-          (!org || !g.organizationId || g.organizationId === org) &&
-          (!g.effectiveAt || Date.parse(g.effectiveAt) < at),
-      )
-      .map((g) => g.code);
+
   const months: string[] = [];
   for (let m = from; m <= to && months.length < 24; m = nextMonth(m))
     months.push(m);
-  const bridges = months.map((month) => {
+  const periods = months.map((month) => {
     const start = monthStart(month).getTime(),
       end = monthStart(nextMonth(month)).getTime();
-    const reasons = new Set(relevantGaps(end));
+    // A missing organization may belong to any cohort. Publishing only
+    // surviving members would silently change the original denominator.
+    const reasons = new Set(
+      gaps
+        .filter((g) => !g.effectiveAt || !(Date.parse(g.effectiveAt) >= end))
+        .map((g) => g.code),
+    );
     if (end > now.getTime()) reasons.add("PERIOD_NOT_CLOSED");
     if (truncated) reasons.add("SOURCE_LIMIT_EXCEEDED");
-    if (!events.length) reasons.add("NO_LEDGER_BASELINE");
-    if (
-      !events.some(
-        (e) => e.currency === currency && Date.parse(e.effectiveAt) < end,
-      )
-    )
+    if (!observed.length) reasons.add("NO_LEDGER_BASELINE");
+    if (!observed.some((e) => Date.parse(e.effectiveAt) < end))
       reasons.add("PERIOD_BEFORE_LEDGER_COVERAGE");
+    if (observed.some((e) => !Number.isFinite(Date.parse(e.effectiveAt))))
+      reasons.add("MOVEMENT_DATE_INVALID");
+
     let opening = 0n,
       closing = 0n,
       fresh = 0n,
@@ -143,33 +241,96 @@ export function deriveRevenueHistory(
       expansion = 0n,
       contraction = 0n,
       churn = 0n;
+    let openingCustomers = 0,
+      newCustomers = 0,
+      reactivatedCustomers = 0,
+      churnedCustomers = 0,
+      closingCustomers = 0;
+    const groups = new Map<string, Cohort>();
     for (const stream of streams.values()) {
       streamGaps(stream, end).forEach((r) => reasons.add(r));
-      if (reasons.size) continue;
-      opening += amount(stateAt(stream, start)?.newMinor ?? "0");
-      closing += amount(stateAt(stream, end)?.newMinor ?? "0");
-      for (const e of stream.filter(
-        (e) =>
-          Date.parse(e.effectiveAt) >= start && Date.parse(e.effectiveAt) < end,
-      )) {
+      const first = stream[0];
+      if (reasons.size || !first || Date.parse(first.effectiveAt) >= end)
+        continue;
+      const initial = amount(first.newMinor);
+      const prior = amount(stateAt(stream, start)?.newMinor ?? "0");
+      const current = amount(stateAt(stream, end)?.newMinor ?? "0");
+      opening += prior;
+      closing += current;
+      if (prior > 0n) openingCustomers++;
+      if (current > 0n) closingCustomers++;
+      const activationMonth = new Date(
+        Date.parse(first.effectiveAt) + 3 * 3600000,
+      )
+        .toISOString()
+        .slice(0, 7);
+      const group = groups.get(activationMonth) ?? emptyCohort();
+      addMember(group, initial, current);
+      groups.set(activationMonth, group);
+
+      for (const e of stream) {
+        const at = Date.parse(e.effectiveAt);
+        if (at < start || at >= end) continue;
         const before = amount(e.previousMinor ?? "0"),
           after = amount(e.newMinor);
-        if (e.kind === "ACTIVATION") fresh += after;
-        else if (e.kind === "REACTIVATION") reactivation += after;
-        else if (e.kind === "EXPANSION") expansion += after - before;
-        else if (e.kind === "CONTRACTION") contraction += before - after;
-        else if (["CANCELLATION", "EXPIRATION"].includes(e.kind))
-          churn += before;
+        switch (e.kind) {
+          case "ACTIVATION":
+            fresh += after;
+            newCustomers++;
+            break;
+          case "REACTIVATION":
+            reactivation += after;
+            reactivatedCustomers++;
+            break;
+          case "EXPANSION":
+            expansion += after - before;
+            break;
+          case "CONTRACTION":
+            contraction += before - after;
+            break;
+          case "CANCELLATION":
+          case "EXPIRATION":
+            churn += before;
+            if (before > 0n) churnedCustomers++;
+            break;
+        }
       }
     }
-    if (
-      !reasons.size &&
-      opening + fresh + reactivation + expansion - contraction - churn !==
+    let earlier = 0n,
+      selected = 0n,
+      retainedCustomers = 0;
+    if (!reasons.size) {
+      if (
+        opening + fresh + reactivation + expansion - contraction - churn !==
         closing
-    )
-      reasons.add("BRIDGE_DOES_NOT_RECONCILE");
+      )
+        reasons.add("BRIDGE_DOES_NOT_RECONCILE");
+      for (const [activation, group] of groups) {
+        if (activation < from) earlier += group.retained;
+        else selected += group.retained;
+        retainedCustomers += group.retainedCustomers;
+        if (
+          group.retainedCustomers + group.lostCustomers !== group.customers ||
+          group.baseline - group.lost !== group.gross ||
+          group.gross + group.excess !== group.retained
+        )
+          reasons.add("COHORT_DOES_NOT_RECONCILE");
+      }
+      if (
+        (groups.get(month)?.baseline ?? 0n) !== fresh ||
+        (groups.get(month)?.customers ?? 0) !== newCustomers ||
+        earlier + selected !== closing ||
+        retainedCustomers !== closingCustomers ||
+        openingCustomers +
+          newCustomers +
+          reactivatedCustomers -
+          churnedCustomers !==
+          closingCustomers
+      )
+        reasons.add("COHORT_DOES_NOT_RECONCILE");
+    }
     const complete = reasons.size === 0;
-    return {
+    const bridge = {
       month,
       complete,
       reasons: [...reasons],
@@ -182,65 +343,38 @@ export function deriveRevenueHistory(
       closingMinor: complete ? String(closing) : null,
       reconciled: complete,
     };
+    return {
+      bridge,
+      groups,
+      check: {
+        month,
+        reconciled: complete,
+        openingCustomers: complete ? openingCustomers : null,
+        newCustomers: complete ? newCustomers : null,
+        reactivatedCustomers: complete ? reactivatedCustomers : null,
+        churnedCustomers: complete ? churnedCustomers : null,
+        closingCustomers: complete ? closingCustomers : null,
+        earlierCohortsMinor: complete ? String(earlier) : null,
+        selectedCohortsMinor: complete ? String(selected) : null,
+        closingMinor: bridge.closingMinor,
+      },
+    };
   });
-  const cohorts = months.flatMap((cohortMonth) => {
-    const members = [...streams.values()].filter(
-      (s) =>
-        s[0]?.kind === "ACTIVATION" &&
-        s[0]?.completeFromStart &&
-        Date.parse(s[0].effectiveAt) >= monthStart(cohortMonth).getTime() &&
-        Date.parse(s[0].effectiveAt) <
-          monthStart(nextMonth(cohortMonth)).getTime(),
-    );
-    return months
-      .filter((m) => m >= cohortMonth)
-      .map((month) => {
-        const end = monthStart(nextMonth(month)).getTime(),
-          reasons = new Set<string>();
-        if (!members.length) reasons.add("NO_VERIFIED_COHORT");
-        if (end > now.getTime()) reasons.add("PERIOD_NOT_CLOSED");
-        if (truncated) reasons.add("SOURCE_LIMIT_EXCEEDED");
-        let baseline = 0n,
-          retained = 0n,
-          capped = 0n,
-          customers = 0;
-        for (const stream of members) {
-          streamGaps(stream, end).forEach((r) => reasons.add(r));
-          relevantGaps(end, stream[0]!.organizationId).forEach((r) =>
-            reasons.add(r),
-          );
-          if (reasons.size) continue;
-          const first = amount(stream[0]!.newMinor),
-            current = amount(stateAt(stream, end)?.newMinor ?? "0");
-          baseline += first;
-          retained += current;
-          capped += current < first ? current : first;
-          if (current > 0n) customers++;
-        }
-        const complete = reasons.size === 0;
-        return {
+  const cohorts = months.flatMap((cohortMonth, i) =>
+    periods
+      .slice(i)
+      .map(({ bridge, groups }) =>
+        cohortResult(
           cohortMonth,
-          month,
-          complete,
-          reasons: [...reasons],
-          customers: members.length,
-          retainedCustomers: complete ? customers : null,
-          baselineMinor: complete ? String(baseline) : null,
-          retainedMinor: complete ? String(retained) : null,
-          customerRetentionPercent: complete
-            ? percent(BigInt(customers), BigInt(members.length))
-            : null,
-          grossRevenueRetentionPercent: complete
-            ? percent(capped, baseline)
-            : null,
-          netRevenueRetentionPercent: complete
-            ? percent(retained, baseline)
-            : null,
-        };
-      });
-  });
+          bridge.month,
+          groups.get(cohortMonth),
+          bridge.reasons,
+        ),
+      ),
+  );
   return {
-    bridges,
+    bridges: periods.map((p) => p.bridge),
+    retentionChecks: periods.map((p) => p.check),
     cohorts,
     currency,
     timeZone: "Africa/Nairobi",

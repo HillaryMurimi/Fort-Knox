@@ -48,6 +48,33 @@ const input = () => ({
   retention: true,
 });
 describe("qualified proposal-only revenue triggers", () => {
+  it("blocks both agent reviews when another organization restarts a cohort on reactivation", () => {
+    const other = [
+      first,
+      last,
+      {
+        ...first,
+        sequence: 3,
+        previousEventId: last.id,
+        id: "again",
+        effectiveAt: "2026-07-20",
+        recordedAt: "2026-07-20",
+      },
+    ].map((e) => ({
+      ...e,
+      organizationId: "second",
+      subscriptionId: "another",
+    }));
+    for (const retention of [true, false]) {
+      expect(() =>
+        qualifyRevenueReview({
+          ...input(),
+          events: [first, last, ...other],
+          retention,
+        }),
+      ).toThrow("Reconcile the closed period");
+    }
+  });
   it("uses exact closed-month movements and retains source IDs without transport authority", () => {
     const result = qualifyRevenueReview(input());
     expect(result.bridge).toMatchObject({

@@ -22,6 +22,7 @@ interface InvoiceEvidence {
   subscriptionId: Types.ObjectId;
   paidAt: Date;
   verified: boolean;
+  fullyPaid: boolean;
   contractId?: Types.ObjectId;
   originContractId?: Types.ObjectId;
   totalMinor?: number;
@@ -34,8 +35,13 @@ const safeMinor = (n: unknown) =>
   typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
 export const RevenueHistoryRepository = {
   currentSubscription(organizationId: string, subscriptionId: string) {
-    return OrganizationSubscription.findOne({ _id: subscriptionId, organizationId, provider: 'PAYSTACK' })
-      .select('_id status currentPeriodEnd metadata.commercialSnapshot').lean();
+    return OrganizationSubscription.findOne({
+      _id: subscriptionId,
+      organizationId,
+      provider: "PAYSTACK",
+    })
+      .select("_id status currentPeriodEnd metadata.commercialSnapshot")
+      .lean();
   },
   async load(currency: string, now: Date) {
     const session = await mongoose.startSession();
@@ -65,6 +71,35 @@ export const RevenueHistoryRepository = {
                 },
               },
               ...invoicePipeline(scope, now),
+              // Keep incomplete invoices in reconciliation. The shared reporting
+              // pipeline rounds major units, which can mask fractional underpayment.
+              {
+                $set: {
+                  fullyPaid: {
+                    $and: [
+                      { $isNumber: "$amountPaid" },
+                      {
+                        $gte: [
+                          {
+                            $multiply: [
+                              {
+                                $convert: {
+                                  input: "$amountPaid",
+                                  to: "decimal",
+                                  onError: null,
+                                  onNull: null,
+                                },
+                              },
+                              100,
+                            ],
+                          },
+                          "$totalMinor",
+                        ],
+                      },
+                    ],
+                  },
+                },
+              },
               { $sort: { paidAt: 1, _id: 1 } },
               { $limit: maximum + 1 },
             ],
@@ -169,14 +204,27 @@ export const RevenueHistoryRepository = {
               .map((e) => [e.invoiceId, e]),
           );
           for (const invoice of invoices.slice(0, maximum)) {
+            const movement = sources.get(String(invoice._id));
             const base = {
               sourceId: String(invoice._id),
               organizationId: String(invoice.organizationId),
-              effectiveAt: invoice.paidAt?.toISOString(),
+              // A later payment timestamp cannot hide a gap in an earlier
+              // activation month. Undated evidence affects every period.
+              effectiveAt:
+                invoice.paidAt &&
+                movement &&
+                Date.parse(movement.effectiveAt) < invoice.paidAt.getTime()
+                  ? movement.effectiveAt
+                  : invoice.paidAt?.toISOString(),
             };
             if (!invoice.paidAt)
               gaps.push({ ...base, code: "PAYMENT_EFFECTIVE_DATE_MISSING" });
-            if (!invoice.verified)
+            if (
+              !invoice.verified ||
+              !invoice.fullyPaid ||
+              typeof invoice.providerInvoiceId !== "string" ||
+              !invoice.providerInvoiceId.trim()
+            )
               gaps.push({ ...base, code: "MISSING_PROVIDER_PROOF" });
             if (!invoice.contractId && !invoice.originContractId)
               gaps.push({
@@ -199,7 +247,6 @@ export const RevenueHistoryRepository = {
               gaps.push({ ...base, code: "EXACT_SNAPSHOT_MISSING" });
             if (!sources.has(String(invoice._id)))
               gaps.push({ ...base, code: "MISSING_MOVEMENT" });
-            const movement = sources.get(String(invoice._id));
             const proof = movement?.billingEventId
               ? proofs.get(movement.billingEventId)
               : undefined;
@@ -213,7 +260,8 @@ export const RevenueHistoryRepository = {
               gaps.push({ ...base, code: "MOVEMENT_PROVIDER_PROOF_CONFLICT" });
             if (
               movement &&
-              (movement.organizationId !== String(invoice.organizationId) ||
+              ((movement.kind === "ACTIVATION" && !invoice.contractId) ||
+                movement.organizationId !== String(invoice.organizationId) ||
                 movement.subscriptionId !== String(invoice.subscriptionId) ||
                 movement.newMinor !==
                   String(invoice.commercialSnapshot?.monthlyMinor) ||
@@ -224,6 +272,25 @@ export const RevenueHistoryRepository = {
           }
           const invoiceIds = new Set(invoices.map((i) => String(i._id)));
           for (const e of events) {
+            const lifecycle =
+              e.kind === "CANCELLATION" || e.kind === "EXPIRATION";
+            if (
+              lifecycle
+                ? ![
+                    "AUTHORIZED_CANCELLATION",
+                    "PAID_TERM_BOUNDARY",
+                    "VERIFIED_WEBHOOK",
+                  ].includes(e.sourceKind)
+                : e.sourceKind !== "VERIFIED_PAYMENT" ||
+                  e.sourceKey !== `paid:${e.invoiceId}` ||
+                  sources.get(e.invoiceId)?.id !== e.id
+            )
+              gaps.push({
+                code: "MOVEMENT_SOURCE_KIND_CONFLICT",
+                sourceId: e.id,
+                organizationId: e.organizationId,
+                effectiveAt: e.effectiveAt,
+              });
             if (
               e.sourceKind === "VERIFIED_PAYMENT" &&
               (!e.invoiceId || !invoiceIds.has(e.invoiceId))

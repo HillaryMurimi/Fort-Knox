@@ -45,3 +45,12 @@ M3 remains open for the central workload supervisor, bounded stage-aware recover
 Revenue Supervisor and Retention tasks can opt into durable M3 supervision. Recovery requalifies current ledger evidence before any new provider invocation; source publication and approval retain existing exact-hash checks. The supervisor cannot manufacture historical evidence, alter invoices, send messages or treat a review as a financial outcome.
 
 Contract, recovery matrix and operating runbook: [M3 workload supervision](M3_WORKLOAD_SUPERVISION.md). Delivery evidence: [completion report](completion-reports/2026-11-25-workload-supervision.md).
+
+## M4 retention evidence (2026-12-21)
+
+Both revenue agents require the selected month's customer and cohort checks
+to reconcile as well as the existing financial bridge and source gates.
+A second activation after churn cannot be treated as new business, even
+when the monetary equation alone balances. Reconciliation failure uses
+REVENUE_EVIDENCE_INCOMPLETE before proposing any action. No new tools,
+permissions or contact channels are enabled.

@@ -317,8 +317,62 @@ export function RevenueHistoryResults({ data }: { data: RevenueHistory }) {
           </tbody>
         </table>
       </div>
+      <section aria-labelledby="retention-checks" className="min-w-0 space-y-3">
+        <h4 id="retention-checks" className="font-medium">Monthly retention checks</h4>
+        <p className="max-w-3xl text-sm text-muted-foreground">
+          Closing MRR includes customers who joined before the selected range.
+          Expand a month to see how the customer count and MRR balance.
+        </p>
+        <div className="divide-y divide-border border-y border-border">
+          {data.retentionChecks.map((check) => (
+            <details key={check.month} className="py-3 text-sm tabular-nums">
+              <summary className="cursor-pointer break-words font-medium">
+                {check.month} · {check.reconciled
+                  ? `${check.closingCustomers} active · ${money(check.closingMinor, data.currency)}`
+                  : "Unavailable"}
+              </summary>
+              {check.reconciled ? (
+                <div className="mt-4 grid gap-5 sm:grid-cols-2">
+                  {[
+                    { title: "Active customers", rows: [
+                      ["Opening", check.openingCustomers],
+                      ["New", check.newCustomers],
+                      ["Reactivated", check.reactivatedCustomers],
+                      ["Churned", check.churnedCustomers],
+                      ["Closing", check.closingCustomers],
+                    ] },
+                    { title: "MRR by activation date", rows: [
+                      ["Before selected range", money(check.earlierCohortsMinor, data.currency)],
+                      ["In selected range", money(check.selectedCohortsMinor, data.currency)],
+                      ["Closing MRR", money(check.closingMinor, data.currency)],
+                    ] },
+                  ].map(({ title, rows }) => (
+                    <div key={title} className="min-w-0">
+                      <p className="font-medium">{title}</p>
+                      <dl className="mt-2 space-y-2">
+                        {rows.map(([label, value]) => (
+                          <div key={label} className="flex flex-wrap justify-between gap-x-3 last:border-t last:border-border last:pt-2 last:font-medium">
+                            <dt className="text-muted-foreground">{label}</dt>
+                            <dd className="min-w-0 break-words">{value}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-2 text-muted-foreground">
+                  {data.bridges.find(b => b.month === check.month)?.reasons.map(human).join("; ")}
+                </p>
+              )}
+            </details>
+          ))}
+        </div>
+      </section>
       <p className="max-w-3xl text-xs leading-relaxed text-muted-foreground">
         {data.definition}
+        {" "}Initial MRR minus losses gives gross retained MRR. Add amounts above
+        each original customer baseline to get retained MRR.
       </p>
       <div
         role="region"
@@ -337,7 +391,11 @@ export function RevenueHistoryResults({ data }: { data: RevenueHistory }) {
                 "Month end",
                 "Customers",
                 "Retained",
+                "Lost customers",
                 "Initial MRR",
+                "Loss vs initial",
+                "Gross retained MRR",
+                "Above baseline",
                 "Retained MRR",
                 "Customer retention",
                 "Gross retention",
@@ -360,10 +418,20 @@ export function RevenueHistoryResults({ data }: { data: RevenueHistory }) {
                   {c.cohortMonth}
                 </th>
                 <td className="p-3">{c.month}</td>
-                <td className="p-3">{c.customers}</td>
+                <td className="p-3">{c.customers ?? "Unavailable"}</td>
                 <td className="p-3">{c.retainedCustomers ?? "Unavailable"}</td>
+                <td className="p-3">{c.lostCustomers ?? "Unavailable"}</td>
                 <td className="whitespace-nowrap p-3">
                   {money(c.baselineMinor, data.currency)}
+                </td>
+                <td className="whitespace-nowrap p-3">
+                  {money(c.lostMinor, data.currency)}
+                </td>
+                <td className="whitespace-nowrap p-3">
+                  {money(c.grossRetainedMinor, data.currency)}
+                </td>
+                <td className="whitespace-nowrap p-3">
+                  {money(c.aboveBaselineMinor, data.currency)}
                 </td>
                 <td className="whitespace-nowrap p-3">
                   {money(c.retainedMinor, data.currency)}
