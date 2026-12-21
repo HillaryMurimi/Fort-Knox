@@ -66,6 +66,20 @@ and configuration still invalidate stale reviews.
   the objective notice, supervised recovery, movement drill-down, internal
   approval and no outbound work.
 
+## GitHub verification
+
+Implementation [`a271f4b889f46e1d75b61895fb599aa06542b8c8`](https://github.com/HillaryMurimi/Fort-Knox/commit/a271f4b889f46e1d75b61895fb599aa06542b8c8)
+was pushed by fast-forward and confirmed on remote `main` at 16:12
+Africa/Nairobi on 21 December 2026. [Quality 50806764719](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/50806764719)
+completed successfully on that exact SHA at 16:11:51 Africa/Nairobi.
+
+- [Backend](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/50806764719/job/156794412113) passed with 629 tests,
+  487 gated skips, 494 E2E passes, build and static release certification.
+- [Frontend](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/50806764719/job/156794411668) passed with 356 tests,
+  build, status checks and administrator and sales browser journeys.
+- [Coolify images](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/50806764719/job/156794411145) passed the
+  build and synthetic smoke checks. Deployment remains unauthorized.
+
 ## File inventory
 
 Created `docs/completion-reports/2026-12-21-revenue-model-privacy.md`. No deletions.
