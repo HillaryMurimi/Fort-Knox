@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { SalesSuccessWorkspace } from "@/components/sales/sales-success-workspace";
+import { SalesSuccessWorkspace, PaymentEvidenceNotice } from "@/components/sales/sales-success-workspace";
 import { navigationFor, canPresentRoute } from "@/lib/navigation";
 import { successClient } from "./sales-success";
 const mocks = vi.hoisted(() => ({
@@ -24,6 +24,13 @@ function render() {
   );
 }
 describe("sales success integration UI", () => {
+  it("distinguishes incomplete proof from verified or unpaid records without asking for another charge", () => {
+    const html = renderToStaticMarkup(<PaymentEvidenceNotice monitor={{ linked: true, paymentEvidenceStatus: "INCOMPLETE" }}/>);
+    expect(html).toContain("Payment evidence incomplete");
+    expect(html).toContain("before treating this as a conversion or requesting another payment");
+    expect(renderToStaticMarkup(<PaymentEvidenceNotice monitor={{ linked: true, paymentEvidenceStatus: "VERIFIED" }}/>)).toBe("");
+    expect(renderToStaticMarkup(<PaymentEvidenceNotice monitor={{ linked: true, paymentEvidenceStatus: "NOT_PAID" }}/>)).toBe("");
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.auth.roles = ["SUPER_ADMIN"];

@@ -59,13 +59,13 @@ export async function followUpEvidence(leadId: string, trigger: Trigger, sourceI
     const owner = org?.onboarding?.ownerUserId ? await User.findOne({ _id: org.onboarding.ownerUserId, status: 'ACTIVE', emailVerifiedAt: { $exists: false } }).select('_id').lean() : null;
     if (owner) set(String(lead.organizationId), new Date(), 'EXPLICITLY_LINKED_ORGANIZATION_OWNER_RECORD', 'EMAIL_PENDING', String(owner._id));
   } else if (trigger === 'CHECKOUT_INCOMPLETE') {
-    if (monitor?.checkoutStarted && !monitor.verifiedPayment && subscription) set(String(subscription._id), subscription.updatedAt, 'COMMERCIAL_CHECKOUT_RECORD_NOT_PAYMENT', subscription.status, opaqueHash(subscription.providerCheckoutReference ?? ''));
+    if (monitor?.checkoutStarted && monitor.paymentEvidenceStatus === 'NOT_PAID' && subscription) set(String(subscription._id), subscription.updatedAt, 'COMMERCIAL_CHECKOUT_RECORD_NOT_PAYMENT', subscription.status, opaqueHash(subscription.providerCheckoutReference ?? ''));
   } else if (trigger === 'PAYMENT_FAILED') {
     const failedEvent = subscription?.status === 'PAST_DUE' && subscription.provider === 'PAYSTACK' && subscription.providerSubscriptionId ? await WebhookEvent.findOne({ provider: 'PAYSTACK', status: 'PROCESSED', 'payload.event': 'invoice.payment_failed', 'payload.data.salesSubscriptionHash': hashPayload(Buffer.from(subscription.providerSubscriptionId)) }).select('eventId receivedAt').sort({ receivedAt: -1 }).lean() : null;
     if (subscription && failedEvent) set(String(subscription._id), failedEvent.receivedAt, 'VERIFIED_COMMERCIAL_PROVIDER_FAILURE_EVENT_NOT_RENT', 'PAST_DUE', failedEvent.eventId);
-    else if (org?.onboarding?.attentionCode === 'PAYMENT_FAILED' && !monitor?.verifiedPayment) set(String(lead.organizationId), org.updatedAt, 'COMMERCIAL_RECONCILIATION_ATTENTION_FLAG', 'PAYMENT_FAILED', String(org.onboarding.invoiceId ?? 'current'));
+    else if (org?.onboarding?.attentionCode === 'PAYMENT_FAILED' && monitor?.paymentEvidenceStatus === 'NOT_PAID') set(String(lead.organizationId), org.updatedAt, 'COMMERCIAL_RECONCILIATION_ATTENTION_FLAG', 'PAYMENT_FAILED', String(org.onboarding.invoiceId ?? 'current'));
   } else if (trigger === 'SUBSCRIPTION_ACTIVATED') {
-    if (monitor?.verifiedPayment && monitor.subscriptionStatus === 'ACTIVE') set(String(monitor.verificationEvidence!.subscriptionId), org?.onboarding?.activatedAt ?? monitor.verificationEvidence!.verifiedAt ?? new Date(), 'VERIFIED_COMMERCIAL_PAYMENT_AND_ACTIVE_SUBSCRIPTION', 'ACTIVE', String(monitor.verificationEvidence!.invoiceId));
+    if (monitor?.subscriptionActive) set(String(monitor.verificationEvidence!.subscriptionId), monitor.verificationEvidence!.verifiedAt, 'VERIFIED_COMMERCIAL_PAYMENT_AND_ACTIVE_SUBSCRIPTION', 'ACTIVE', String(monitor.verificationEvidence!.invoiceId));
   } else if (trigger === 'PROPERTY_ONBOARDING_NOT_STARTED') {
     if (monitor && monitor.properties === 0) set(String(lead.organizationId), monitor.lastActivity, 'ACTUAL_PROPERTY_INVENTORY', 'NO_PROPERTIES');
   } else if (trigger === 'UNIT_ONBOARDING_STALLED') {

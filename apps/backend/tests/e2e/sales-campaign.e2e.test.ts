@@ -20,6 +20,10 @@ import { SubscriptionPlan } from '../../src/database/models/SubscriptionPlan.js'
 import { OrganizationSubscription } from '../../src/database/models/OrganizationSubscription.js';
 import { OrganizationContract } from '../../src/database/models/OrganizationContract.js';
 import { SubscriptionInvoice } from '../../src/database/models/SubscriptionInvoice.js';
+import { BillingEvent } from '../../src/database/models/BillingEvent.js';
+import { SalesCustomerEvidenceRepository } from '../../src/modules/sales/sales-customer-evidence.repository.js';
+import { AcquisitionFunnelService } from '../../src/modules/sales/acquisition-funnel.service.js';
+import { followUpEvidence } from '../../src/modules/sales/sales-followup-evidence.repository.js';
 import { completedAdminFixture } from '../helpers/admin-assurance.js';
 import type { AuthenticatedUser } from '../../src/core/types/auth.js';
 
@@ -151,15 +155,55 @@ describe.skipIf(!process.env.RUN_E2E)('Governed sales campaigns and consented re
     const plan = await SubscriptionPlan.create({ key: 'CONTROL', name: 'Control', currency: 'KES', amount: 10000, billingInterval: 'MONTH', active: true });
     const sub = await OrganizationSubscription.create({ organizationId: org._id, planId: plan._id, status: 'ACTIVE', currentPeriodStart: new Date(), currentPeriodEnd: new Date(Date.now() + 86400000), createdBy: admin.userId, updatedBy: admin.userId });
     const contract = await OrganizationContract.create({ organizationId: org._id, generation: 1, templateVersionId: new Types.ObjectId(), templateId: 'controlled-test', templateVersion: 1, templateHash: 'h', templateName: 'Test agreement', body: 'Controlled signed agreement evidence', sha256: 'h', snapshot: {}, status: 'SIGNED', documentId: new Types.ObjectId(), createdBy: admin.userId });
-    const invoice = await SubscriptionInvoice.create({ organizationId: org._id, subscriptionId: sub._id, contractId: contract._id, invoiceNumber: 'CONTROLLED-1', periodStart: new Date(), periodEnd: new Date(Date.now() + 86400000), subtotal: 10000, total: 10000, amountPaid: 10000, currency: 'KES', dueDate: new Date(), paidAt: new Date(), status: 'PAID', provider: 'PAYSTACK', providerInvoiceId: 'isolated-verified-provider-record', createdBy: admin.userId, updatedBy: admin.userId });
-    await Organization.updateOne({ _id: org._id }, { $set: { 'onboarding.invoiceId': invoice._id, 'onboarding.contractId': contract._id, 'onboarding.paymentVerifiedAt': new Date() } });
+    const invoice = await SubscriptionInvoice.create({ organizationId: org._id, subscriptionId: sub._id, contractId: contract._id, invoiceNumber: 'CONTROLLED-1', periodStart: new Date(), periodEnd: new Date(Date.now() + 86400000), subtotal: 10000, total: 10000, totalMinor: 1000000, amountPaid: 10000, currency: 'KES', dueDate: new Date(), paidAt: new Date(), status: 'PAID', provider: 'PAYSTACK', providerInvoiceId: 'isolated-verified-provider-record', createdBy: admin.userId, updatedBy: admin.userId });
+    await Organization.updateOne({ _id: org._id }, { $set: { 'onboarding.state': 'ACTIVE', 'onboarding.invoiceId': invoice._id, 'onboarding.contractId': contract._id, 'onboarding.paymentVerifiedAt': new Date() } });
+    // Paid flags and a reference are not provider proof. Replaying cannot turn them into a conversion.
+    await SalesAttributionService.project(org._id);
+    expect(await SalesAttribution.countDocuments({ organizationId: org._id, milestone: 'PAYMENT_VERIFIED' })).toBe(0);
+    expect(await SalesCustomerEvidenceRepository.monitor(org._id)).toMatchObject({ verifiedPayment: false, paymentEvidenceStatus: 'INCOMPLETE' });
+    const proof = await BillingEvent.create({ eventId: 'campaign-controlled-payment', organizationId: org._id, provider: 'PAYSTACK', externalReference: invoice.providerInvoiceId, type: 'INVOICE_PAID', status: 'PROCESSED', processedAt: new Date() });
     const before = await SubscriptionInvoice.findById(invoice._id).lean();
     await SalesAttributionService.project(org._id); await SalesAttributionService.project(org._id);
     expect(await SalesAttribution.countDocuments({ organizationId: org._id, milestone: 'PAYMENT_VERIFIED' })).toBe(1);
-    expect(await SalesAttribution.findOne({ organizationId: org._id, milestone: 'PAYMENT_VERIFIED' }).lean()).toMatchObject({ invoiceId: invoice._id, contractId: contract._id, subscriptionId: sub._id });
+    expect(await SalesAttribution.findOne({ organizationId: org._id, milestone: 'PAYMENT_VERIFIED' }).lean()).toMatchObject({ invoiceId: invoice._id, contractId: contract._id, subscriptionId: sub._id, billingEventId: proof._id, sourceOccurredAt: invoice.paidAt });
     expect(await SalesAttribution.countDocuments({ organizationId: org._id, milestone: 'SUBSCRIPTION_ACTIVATED' })).toBe(1);
     expect(await SubscriptionInvoice.findById(invoice._id).lean()).toEqual(before);
+    // Historical conversion stays recorded, but expired current access is never
+    // represented as active or a newly completed onboarding milestone.
+    await OrganizationSubscription.updateOne({ _id: sub._id }, { $set: { currentPeriodEnd: new Date(Date.now() - 1) } });
+    await Organization.updateOne({ _id: org._id }, { $set: { 'onboarding.unitCount': 1 } });
+    await mongoose.connection.collection('units').insertOne({ organizationId: org._id, status: 'VACANT', createdAt: new Date() });
+    expect(await SalesCustomerEvidenceRepository.monitor(org._id)).toMatchObject({ verifiedPayment: true, subscriptionActive: false, completionPercent: 100 });
+    expect((await followUpEvidence(String(leadId), 'SUBSCRIPTION_ACTIVATED')).source).toBeUndefined();
+    await SalesAttributionService.project(org._id);
+    expect(await SalesAttribution.countDocuments({ organizationId: org._id, milestone: 'ONBOARDING_COMPLETED' })).toBe(0);
+    expect(await SalesAttribution.countDocuments({ organizationId: org._id, milestone: 'SUBSCRIPTION_ACTIVATED' })).toBe(1);
+    await OrganizationSubscription.updateOne({ _id: sub._id }, { $set: { currentPeriodEnd: new Date(Date.now() + 86400000) } });
+    await SalesAttributionService.project(org._id); await SalesAttributionService.project(org._id);
+    expect(await SalesAttribution.countDocuments({ organizationId: org._id, milestone: 'ONBOARDING_COMPLETED' })).toBe(1);
   });
+  it.each(['missing-proof', 'foreign-proof', 'wrong-reference', 'failed-proof', 'wrong-provider', 'underpaid-cent', 'underpaid-fraction', 'legacy-total', 'unsafe-total', 'future-payment', 'foreign-contract', 'foreign-subscription', 'future-marker', 'demo'])(
+    'does not promote %s evidence into conversions or payment follow-up', async (defect) => {
+      const c = await active(), l = await link(c._id), v = await service.visit({ token: l.href.split('/').at(-1), consent: true });
+      const { org } = await register(v.journeyToken!);
+      const sub = new Types.ObjectId(), invoice = new Types.ObjectId(), contract = new Types.ObjectId();
+      const now = new Date(), later = new Date(now.getTime() + 86400000);
+      await OrganizationSubscription.collection.insertOne({ _id: sub, organizationId: org._id, status: 'ACTIVE', currentPeriodEnd: later, providerCheckoutReference: 'started', metadata: { commercialSnapshot: { monthlyMinor: 1000001, currency: 'KES' } } });
+      await OrganizationContract.collection.insertOne({ _id: contract, organizationId: defect === 'foreign-contract' ? new Types.ObjectId() : org._id, status: 'SIGNED' });
+      await SubscriptionInvoice.collection.insertOne({ _id: invoice, organizationId: org._id, subscriptionId: defect === 'foreign-subscription' ? new Types.ObjectId() : sub, contractId: contract, provider: 'PAYSTACK', providerInvoiceId: 'bound-reference', status: 'PAID', paidAt: defect === 'future-payment' ? later : now, currency: 'KES', total: 10000.01, ...(defect === 'legacy-total' ? {} : { totalMinor: defect === 'unsafe-total' ? Number.MAX_SAFE_INTEGER + 1 : 1000001 }), amountPaid: defect === 'underpaid-cent' ? 10000 : defect === 'underpaid-fraction' ? 10000.006 : 10000.01 });
+      if (defect !== 'missing-proof') await BillingEvent.create({ eventId: 'controlled-proof', organizationId: defect === 'foreign-proof' ? new Types.ObjectId() : org._id, provider: defect === 'wrong-provider' ? 'INTERNAL' : 'PAYSTACK', externalReference: defect === 'wrong-reference' ? 'different' : 'bound-reference', type: 'INVOICE_PAID', status: defect === 'failed-proof' ? 'FAILED' : 'PROCESSED' });
+      await Organization.updateOne({ _id: org._id }, { $set: { 'onboarding.state': 'ACTIVE', 'onboarding.activatedAt': now, 'onboarding.paymentVerifiedAt': defect === 'future-marker' ? later : now, 'onboarding.invoiceId': invoice, 'onboarding.contractId': contract, ...(defect === 'demo' ? { 'settings.platformDemoDataset': 'PLATFORM_BI_V1' } : {}) } });
+      const sourceBefore = await SubscriptionInvoice.findById(invoice).lean();
+      expect(await SalesCustomerEvidenceRepository.monitor(org._id)).toMatchObject({ verifiedPayment: false, subscriptionActive: false, paymentEvidenceStatus: 'INCOMPLETE', verificationEvidence: null });
+      await SalesAttributionService.project(org._id); await SalesAttributionService.project(org._id);
+      expect(await SalesAttribution.countDocuments({ organizationId: org._id, milestone: { $in: ['PAYMENT_VERIFIED', 'SUBSCRIPTION_ACTIVATED', 'ONBOARDING_COMPLETED'] } })).toBe(0);
+      const funnel = await AcquisitionFunnelService.report(admin, { days: 30 });
+      expect(funnel.accounts.verifiedPayments).toBe(0); expect(funnel.revenue).toEqual([]);
+      expect((await followUpEvidence(String(leadId), 'CHECKOUT_INCOMPLETE')).source).toBeUndefined();
+      expect((await followUpEvidence(String(leadId), 'SUBSCRIPTION_ACTIVATED')).source).toBeUndefined();
+      expect(await SubscriptionInvoice.findById(invoice).lean()).toEqual(sourceBefore);
+    },
+  );
   it('rejects unauthenticated and non-admin HTTP access, arbitrary redirects and malformed policies', async () => {
     expect((await request(app).get('/api/v1/sales/success/campaigns')).status).toBe(401);
     expect((await request(app).post('/api/v1/sales/success/campaigns').auth(token, { type: 'bearer' }).send({ ...input(), followUpDays: [7, 3] })).status).toBe(400);

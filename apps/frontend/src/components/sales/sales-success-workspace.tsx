@@ -22,7 +22,15 @@ import { Alert, Button } from "@/components/ui";
 import {
   successClient as client,
   type Meeting,
+  type Monitor,
 } from "@/lib/data/sales-success";
+
+export function PaymentEvidenceNotice({ monitor }: { monitor: Monitor }) {
+  if (monitor.paymentEvidenceStatus !== "INCOMPLETE") return null;
+  return <Alert title="Payment evidence incomplete">
+    Payment is recorded, but the complete provider and commercial evidence could not be verified. Review the billing records before treating this as a conversion or requesting another payment.
+  </Alert>;
+}
 
 const inputClass =
   "mt-1 w-full rounded-lg border border-border bg-background p-2 text-sm";
@@ -514,6 +522,7 @@ export function SalesSuccessWorkspace() {
                               ? "Verified"
                               : "Not verified",
                             Subscription: monitor.data.subscriptionStatus,
+                            "Current paid access": monitor.data.subscriptionActive ? "Verified active term" : "Not verified active",
                             Properties: monitor.data.properties,
                             Buildings: monitor.data.buildings,
                             Floors: monitor.data.floors,
@@ -531,6 +540,7 @@ export function SalesSuccessWorkspace() {
                             </div>
                           ))}
                         </dl>
+                        <PaymentEvidenceNotice monitor={monitor.data}/>
                         {monitor.data.assistance && (
                           <Alert>{monitor.data.assistance}</Alert>
                         )}

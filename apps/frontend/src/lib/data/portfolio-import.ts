@@ -155,14 +155,20 @@ export function mapPortfolioTable(table: unknown[][]) {
 export function parsePortfolioCsv(text: string) {
   return mapPortfolioTable(parseCsvTable(text, 5000000));
 }
+
+// Keep the Node streaming and S3 adapters out of the onboarding page's SSR bundle.
+async function createWorkbook() {
+  const { default: ExcelJS } = await import("exceljs/dist/exceljs.min.js");
+  return new ExcelJS.Workbook();
+}
+
 export async function readPortfolioFile(file: File) {
   if (file.size > 5000000) throw new Error("Use a file smaller than 5 MB.");
   if (file.name.toLowerCase().endsWith(".csv"))
     return parsePortfolioCsv(await file.text());
   if (!file.name.toLowerCase().endsWith(".xlsx"))
     throw new Error("Choose an .xlsx or .csv file.");
-  const { default: ExcelJS } = await import("exceljs"),
-    workbook = new ExcelJS.Workbook();
+  const workbook = await createWorkbook();
   await workbook.xlsx.load(await file.arrayBuffer());
   const sheet =
     workbook.getWorksheet("Units") ??
@@ -193,8 +199,7 @@ export async function readPortfolioFile(file: File) {
   return mapPortfolioTable(table);
 }
 export async function portfolioWorkbook() {
-  const { default: ExcelJS } = await import("exceljs"),
-    workbook = new ExcelJS.Workbook();
+  const workbook = await createWorkbook();
   workbook.creator = "Dapinni";
   workbook.subject = "Private portfolio onboarding template";
   const units = workbook.addWorksheet("Units", {

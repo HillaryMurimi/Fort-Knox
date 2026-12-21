@@ -408,3 +408,9 @@ Revenue-review unit and replica-set tests cover exact-money/source qualification
 M3 acceptance includes real replica-set transactions, competing worker claims, interrupted read/provider stages, stale-worker acknowledgements, policy/evidence changes, audit rollback, bounded recovery, delegated access denial and approval/cancellation races. The existing sales browser journey exercises supervised recovery, exact financial source review, unknown-outcome escalation and closure in both themes and mobile layouts. Complete backend E2E, default tests, production builds, browser journeys, certification, dependency audits and exact-SHA hosted Quality remain mandatory.
 
 Contract, recovery matrix and operating runbook: [M3 workload supervision](M3_WORKLOAD_SUPERVISION.md). Delivery evidence: [completion report](completion-reports/2026-11-25-workload-supervision.md).
+
+## M4 commercial conversion evidence (2026-11-26)
+
+M4 commercial evidence tests reject incomplete/mismatched provider proof, cross-organization links, unsafe or underpaid exact amounts, future dates and synthetic records. Actual signed checkout, replay, expiry and partial unit setup verify downstream attribution and follow-up behavior. Customer 360 incomplete-evidence browser coverage includes 320/390 widths in both themes.
+
+Contract and remaining scope: [M4 commercial evidence](M4_COMMERCIAL_EVIDENCE.md). Verification: [delivery report](completion-reports/2026-11-26-commercial-conversion-evidence.md).

@@ -6,6 +6,8 @@ import type { AuthenticatedUser } from "../../core/types/auth.js";
 import { Organization } from "../../database/models/Organization.js";
 import { AcquisitionJourney } from "../../database/models/AcquisitionJourney.js";
 import { AuditService } from "../audit/audit.service.js";
+import { commercialInvoiceEvidenceStages } from "./sales-customer-evidence.repository.js";
+import { organizationScope } from "../platform-control/platform-business.repository.js";
 
 const querySchema = z
   .object({
@@ -40,6 +42,7 @@ export class AcquisitionFunnelService {
         $match: {
           createdAt: { $gte: from, $lte: to },
           "onboarding.ownerUserId": { $type: "objectId" },
+          ...organizationScope({ dataset: "LIVE" }),
         },
       },
       {
@@ -66,6 +69,7 @@ export class AcquisitionFunnelService {
           localField: "onboarding.invoiceId",
           foreignField: "_id",
           as: "invoice",
+          pipeline: commercialInvoiceEvidenceStages(to) as NonNullable<PipelineStage.Lookup['$lookup']['pipeline']>,
         },
       },
       { $unwind: { path: "$invoice", preserveNullAndEmptyArrays: true } },
@@ -161,9 +165,11 @@ export class AcquisitionFunnelService {
           checkoutStarted: has("$subscription.providerCheckoutReference"),
           verifiedPayment: {
             $and: [
+              { $eq: ["$invoice.commercialVerified", true] },
               { $eq: ["$invoice.status", "PAID"] },
               { $eq: ["$invoice.provider", "PAYSTACK"] },
               has("$onboarding.paymentVerifiedAt"),
+              { $lte: ["$onboarding.paymentVerifiedAt", to] },
               { $eq: ["$invoice.contractId", "$contract._id"] },
               { $eq: ["$invoice.subscriptionId", "$subscription._id"] },
               { $eq: ["$invoice.organizationId", "$_id"] },
@@ -201,6 +207,8 @@ export class AcquisitionFunnelService {
           activePaid: {
             $and: [
               "$verifiedPayment",
+              { $eq: ["$status", "ACTIVE"] },
+              { $eq: ["$onboarding.state", "ACTIVE"] },
               { $eq: ["$subscription.status", "ACTIVE"] },
               { $gt: ["$subscription.currentPeriodEnd", to] },
             ],

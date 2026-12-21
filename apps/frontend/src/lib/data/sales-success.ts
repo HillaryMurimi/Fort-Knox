@@ -49,6 +49,8 @@ export interface Monitor {
   contractStatus?: string;
   checkoutStarted?: boolean;
   verifiedPayment?: boolean;
+  paymentEvidenceStatus?: "VERIFIED" | "INCOMPLETE" | "NOT_PAID";
+  subscriptionActive?: boolean;
   subscriptionStatus?: string;
   properties?: number;
   buildings?: number;

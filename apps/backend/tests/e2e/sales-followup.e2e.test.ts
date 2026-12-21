@@ -28,6 +28,7 @@ import type { AuthenticatedUser } from '../../src/core/types/auth.js';
 
 import { followUpEvidence } from '../../src/modules/sales/sales-followup-evidence.repository.js';
 import { Organization } from '../../src/database/models/Organization.js';
+import { BillingEvent } from '../../src/database/models/BillingEvent.js';
 import { OrganizationSubscription } from '../../src/database/models/OrganizationSubscription.js';
 import { AcquisitionJourney } from '../../src/database/models/AcquisitionJourney.js';
 import { PropertyOnboardingRequest } from '../../src/database/models/PropertyOnboardingRequest.js';
@@ -233,7 +234,10 @@ describe.skipIf(!process.env.RUN_E2E)('Durable governed follow-up sequences', ()
     const invoice = await SubscriptionInvoice.create({ organizationId: org._id, subscriptionId: subscription._id, contractId: contract._id, invoiceNumber: 'CONTROLLED-1', periodStart: new Date(), periodEnd: new Date(Date.now()+86400000), subtotal: 100, total: 100, currency: 'KES', dueDate: new Date(), status: 'PAID', provider: 'PAYSTACK', providerInvoiceId: 'controlled-provider-invoice', createdBy: admin.userId, updatedBy: admin.userId });
     await Organization.updateOne({ _id: org._id }, { $set: { 'onboarding.invoiceId': invoice._id, 'onboarding.contractId': contract._id } });
     expect((await followUpEvidence(leadId, 'SUBSCRIPTION_ACTIVATED')).source).toBeUndefined();
-    await Organization.updateOne({ _id: org._id }, { $set: { 'onboarding.paymentVerifiedAt': new Date() } });
+    await Organization.updateOne({ _id: org._id }, { $set: { 'onboarding.paymentVerifiedAt': new Date(), 'onboarding.state': 'ACTIVE' } });
+    expect((await followUpEvidence(leadId, 'SUBSCRIPTION_ACTIVATED')).source).toBeUndefined();
+    await SubscriptionInvoice.collection.updateOne({ _id: invoice._id }, { $set: { totalMinor: 10000, amountPaid: 100, paidAt: new Date() } });
+    await BillingEvent.create({ eventId: 'followup-proof', organizationId: org._id, provider: 'PAYSTACK', type: 'INVOICE_PAID', status: 'PROCESSED', externalReference: invoice.providerInvoiceId });
     expect((await followUpEvidence(leadId, 'SUBSCRIPTION_ACTIVATED')).source?.kind).toBe('VERIFIED_COMMERCIAL_PAYMENT_AND_ACTIVE_SUBSCRIPTION');
     await followups.wake(plan.id); expect((await SalesFollowUp.findById(plan.id))?.reasonCode).toBe('FOLLOWUP_PAYMENT_VERIFIED'); expect(send).not.toHaveBeenCalled();
   });

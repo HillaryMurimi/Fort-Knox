@@ -220,9 +220,38 @@ try {
   await page.getByLabel("Customer needs", { exact: true }).fill("Needs tenant migration assistance across three properties.");
   await page.getByRole("button", { name: "Create customer", exact: true }).click();
   await page.getByRole("heading", { name: "Customer Success Browser", exact: true }).waitFor();
+  // Isolated persisted legacy evidence exercises the real monitor API and UI.
+  // Restore the customer before the unrelated outreach journey begins.
+  const evidenceDb = await mongoose.createConnection(mongo.getUri('sales-browser-test')).asPromise();
+  const evidenceOrg = new mongoose.Types.ObjectId(), evidenceInvoice = new mongoose.Types.ObjectId();
+  try {
+    await evidenceDb.collection('organizations').insertOne({ _id: evidenceOrg, name: 'Incomplete evidence fixture', status: 'ACTIVE', createdAt: new Date(), onboarding: { invoiceId: evidenceInvoice, paymentVerifiedAt: new Date(), unitCount: 50 } });
+    await evidenceDb.collection('subscriptioninvoices').insertOne({ _id: evidenceInvoice, organizationId: evidenceOrg, status: 'PAID', provider: 'PAYSTACK', providerInvoiceId: 'no-processed-proof', currency: 'KES', totalMinor: 1000000, amountPaid: 10000, paidAt: new Date() });
+    await evidenceDb.collection('salesleads').updateOne({ name: 'Customer Success Browser' }, { $set: { organizationId: evidenceOrg } });
+  } finally { await evidenceDb.close(); }
   await page.getByLabel("Qualification", { exact: true }).selectOption("Qualified");
   await page.getByRole("button", { name: "Save customer", exact: true }).click();
   await page.getByText(/Qualified.*UNKNOWN/).waitFor();
+  await page.getByText('Payment evidence incomplete', { exact: true }).waitFor();
+  await page.getByText('Not verified active', { exact: true }).waitFor();
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate(t => { document.documentElement.classList.remove('light', 'dark'); document.documentElement.classList.add(t); }, theme);
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 1000 });
+      // Desktop-to-mobile resize animates the closed navigation offscreen.
+      await page.waitForFunction(() => document.querySelector('aside')?.getBoundingClientRect().right <= 1);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'Incomplete payment evidence fits ' + width);
+      await page.getByText('Payment evidence incomplete', { exact: true }).scrollIntoViewIfNeeded();
+      await page.screenshot({ path: temporaryRoot + `/pcc-m4-payment-evidence-${theme}-${width}.png` });
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const cleanupEvidenceDb = await mongoose.createConnection(mongo.getUri('sales-browser-test')).asPromise();
+  try {
+    await cleanupEvidenceDb.collection('salesleads').updateOne({ name: 'Customer Success Browser', organizationId: evidenceOrg }, { $unset: { organizationId: '' } });
+    await cleanupEvidenceDb.collection('subscriptioninvoices').deleteOne({ _id: evidenceInvoice });
+    await cleanupEvidenceDb.collection('organizations').deleteOne({ _id: evidenceOrg });
+  } finally { await cleanupEvidenceDb.close(); }
   await page.getByLabel("Add customer note", { exact: true }).fill("Customer asked for a guided migration briefing next Tuesday.");
   await page.getByRole("button", { name: "Save note to shared history", exact: true }).click();
   await page.getByText("Customer asked for a guided migration briefing next Tuesday.", { exact: true }).waitFor();

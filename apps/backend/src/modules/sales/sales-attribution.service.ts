@@ -25,8 +25,8 @@ export class SalesAttributionService {
     const milestones: Array<'REGISTERED' | 'CHECKOUT_STARTED' | 'PAYMENT_VERIFIED' | 'SUBSCRIPTION_ACTIVATED' | 'ONBOARDING_COMPLETED'> = [
       'REGISTERED', ...(evidence.checkoutStarted ? ['CHECKOUT_STARTED' as const] : []),
       ...(evidence.verifiedPayment ? ['PAYMENT_VERIFIED' as const] : []),
-      ...(evidence.verifiedPayment && evidence.subscriptionStatus === 'ACTIVE' ? ['SUBSCRIPTION_ACTIVATED' as const] : []),
-      ...(evidence.verifiedPayment && evidence.subscriptionStatus === 'ACTIVE' && evidence.completionPercent === 100 ? ['ONBOARDING_COMPLETED' as const] : []),
+      ...(evidence.subscriptionActive ? ['SUBSCRIPTION_ACTIVATED' as const] : []),
+      ...(evidence.subscriptionActive && evidence.completionPercent === 100 ? ['ONBOARDING_COMPLETED' as const] : []),
     ];
     let registration = await SalesAttribution.findOne({ organizationId, milestone: 'REGISTERED' }).lean();
     if (!registration) {
@@ -76,7 +76,7 @@ export class SalesAttributionService {
       status: registration.status, reason: registration.reason, leadId: registration.leadId, journeyId: registration.journeyId,
       firstCampaignId: registration.firstCampaignId, lastCampaignId: registration.lastCampaignId, referralCampaignId: registration.referralCampaignId,
       evidenceLinkIds: registration.evidenceLinkIds, observedAt: new Date(),
-      ...(proof && milestone !== 'CHECKOUT_STARTED' ? { invoiceId: proof.invoiceId, contractId: proof.contractId, subscriptionId: proof.subscriptionId, ...(milestone === 'PAYMENT_VERIFIED' ? { sourceOccurredAt: proof.verifiedAt } : {}) } : {}),
+      ...(proof && milestone !== 'CHECKOUT_STARTED' ? { invoiceId: proof.invoiceId, contractId: proof.contractId, subscriptionId: proof.subscriptionId, billingEventId: proof.billingEventId, ...(milestone === 'PAYMENT_VERIFIED' ? { sourceOccurredAt: proof.verifiedAt } : {}) } : {}),
     } }, { upsert: true });
     return { milestones: milestones.length, status: registration.status };
   }

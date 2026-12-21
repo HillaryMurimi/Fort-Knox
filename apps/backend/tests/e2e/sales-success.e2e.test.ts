@@ -17,6 +17,7 @@ import { AuditLog } from "../../src/database/models/AuditLog.js";
 import { SubscriptionPlan } from "../../src/database/models/SubscriptionPlan.js";
 import { OrganizationSubscription } from "../../src/database/models/OrganizationSubscription.js";
 import { SubscriptionInvoice } from "../../src/database/models/SubscriptionInvoice.js";
+import { BillingEvent } from "../../src/database/models/BillingEvent.js";
 import { OrganizationContract } from "../../src/database/models/OrganizationContract.js";
 import { Property } from "../../src/database/models/Property.js";
 import { Unit } from "../../src/database/models/Unit.js";
@@ -490,7 +491,9 @@ describe.skipIf(!process.env.RUN_E2E)(
         status: "PAID",
         provider: "PAYSTACK",
         providerInvoiceId: "verified-provider-id",
+        currency: "KES", totalMinor: 1000000, amountPaid: 10000, paidAt: new Date(),
       });
+      await BillingEvent.create({ eventId: "monitor-proof", organizationId: org, provider: "PAYSTACK", type: "INVOICE_PAID", status: "PROCESSED", externalReference: "verified-provider-id" });
       await Organization.updateOne(
         { _id: org },
         {

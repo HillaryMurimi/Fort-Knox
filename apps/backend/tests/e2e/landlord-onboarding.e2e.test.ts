@@ -49,6 +49,9 @@ import { LandlordOnboardingService } from "../../src/modules/onboarding/landlord
 import { IntegrationService } from "../../src/modules/integrations/integration.service.js";
 import { BillingService } from "../../src/modules/billing/billing.service.js";
 import { SalesRevenueRepository } from "../../src/modules/sales/sales-revenue.repository.js";
+import { SalesCustomerEvidenceRepository } from "../../src/modules/sales/sales-customer-evidence.repository.js";
+import { SalesAttributionService } from "../../src/modules/sales/sales-attribution.service.js";
+import { SalesAttribution } from "../../src/database/models/SalesCampaign.js";
 import { AuditService } from "../../src/modules/audit/audit.service.js";
 import type { AuthenticatedUser } from "../../src/core/types/auth.js";
 
@@ -109,6 +112,7 @@ describe.skipIf(!process.env.RUN_E2E)(
         OrganizationSubscription,
         SubscriptionInvoice,
         SubscriptionMovement,
+        SalesAttribution,
         Document,
         Evidence,
         BillingEvent,
@@ -502,6 +506,19 @@ describe.skipIf(!process.env.RUN_E2E)(
         },
       ]);
       expect(funnel.timeToFirstValue?.observations).toBe(1);
+      // Actual signed checkout -> processed provider proof -> bounded setup, without
+      // treating the first dashboard visit or one unit as completed onboarding.
+      const commercial = await SalesCustomerEvidenceRepository.monitor(new Types.ObjectId(org));
+      expect(commercial).toMatchObject({ verifiedPayment: true, subscriptionActive: true, paymentEvidenceStatus: 'VERIFIED', registeredUnits: 1, completionPercent: 1 });
+      expect(commercial.verificationEvidence?.billingEventId).toBeDefined();
+      await PlatformSwitch.create({ key: 'SALES_ATTRIBUTION', kind: 'FEATURE', name: 'Controlled attribution', description: 'Isolated acceptance', enabled: true, mode: 'ON' });
+      const invoiceBeforeProjection = await SubscriptionInvoice.findById(commercial.verificationEvidence!.invoiceId).lean();
+      await SalesAttributionService.project(new Types.ObjectId(org));
+      await SalesAttributionService.project(new Types.ObjectId(org));
+      expect(await SalesAttribution.countDocuments({ organizationId: org, milestone: 'PAYMENT_VERIFIED' })).toBe(1);
+      expect(await SalesAttribution.countDocuments({ organizationId: org, milestone: 'SUBSCRIPTION_ACTIVATED' })).toBe(1);
+      expect(await SalesAttribution.countDocuments({ organizationId: org, milestone: 'ONBOARDING_COMPLETED' })).toBe(0);
+      expect(await SubscriptionInvoice.findById(commercial.verificationEvidence!.invoiceId).lean()).toEqual(invoiceBeforeProjection);
       expect(
         (
           await request(app)
@@ -509,7 +526,9 @@ describe.skipIf(!process.env.RUN_E2E)(
             .auth(token, { type: "bearer" })
         ).status,
       ).toBe(403);
-    });
+    // This journey includes OTP, signing, settlement, inventory import and
+    // replayed attribution over a replica set; retain a bounded E2E budget.
+    }, 20000);
     it("saves private drafts, rejects stale revisions and reloads after a new authenticated session", async () => {
       await activate();
       const input = {

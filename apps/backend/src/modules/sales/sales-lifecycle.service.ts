@@ -387,6 +387,7 @@ export class SalesLifecycleService {
         if (
           !stage ||
           ([12, 13].includes(stage.rank) && !evidence.verifiedPayment) ||
+          (stage.rank === 13 && !evidence.subscriptionActive) ||
           (stage.rank === 11 && !evidence.checkoutStarted)
         )
           return;
@@ -434,8 +435,7 @@ export class SalesLifecycleService {
         );
       }
       const calculated =
-        evidence.verifiedPayment &&
-        evidence.subscriptionStatus === "ACTIVE" &&
+        evidence.subscriptionActive &&
         evidence.completionPercent === 100
           ? { rank: 15, stage: "ONBOARDED" }
           : evidence.properties > 0 || evidence.registeredUnits > 0

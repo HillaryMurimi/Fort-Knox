@@ -54,6 +54,7 @@ const attribution = new Schema({
   observedAt: { type: Date, required: true },
   sourceOccurredAt: Date,
   invoiceId: { type: Schema.Types.ObjectId, ref: 'SubscriptionInvoice' },
+  billingEventId: { type: Schema.Types.ObjectId, ref: 'BillingEvent' },
   contractId: { type: Schema.Types.ObjectId, ref: 'OrganizationContract' },
   subscriptionId: { type: Schema.Types.ObjectId, ref: 'OrganizationSubscription' },
 }, { timestamps: true });

@@ -1,4 +1,4 @@
-import { Types } from "mongoose";
+import { Types, type PipelineStage } from "mongoose";
 import { AppError } from "../../core/errors/AppError.js";
 import { Organization } from "../../database/models/Organization.js";
 import { User } from "../../database/models/User.js";
@@ -11,11 +11,42 @@ import { OrganizationSubscription } from "../../database/models/OrganizationSubs
 import { SubscriptionInvoice } from "../../database/models/SubscriptionInvoice.js";
 import { OrganizationContract } from "../../database/models/OrganizationContract.js";
 import { onboardingProgress } from "./sales-success.calculations.js";
+import { invoicePipeline } from "../platform-control/platform-business.repository.js";
+import { businessQuery } from "../platform-control/platform-business.schemas.js";
+
+// Reuse the Revenue provider-event join. Legacy major-unit totals are not
+// sufficient evidence for new commercial conversion claims.
+export function commercialInvoiceEvidenceStages(now: Date): PipelineStage[] {
+  return [
+    { $match: { currency: /^[A-Z]{3}$/, $expr: { $and: [
+      { $isNumber: "$amountPaid" },
+      { $cond: [{ $isNumber: "$totalMinor" }, { $and: [
+        { $gte: ["$totalMinor", 0] }, { $lte: ["$totalMinor", Number.MAX_SAFE_INTEGER] },
+        { $eq: [{ $mod: ["$totalMinor", 1] }, 0] },
+      ] }, false] },
+    ] } } },
+    ...invoicePipeline(businessQuery.parse({ dataset: "LIVE", plan: "ALL" }), now),
+    { $set: { commercialVerified: { $and: [
+      "$verified",
+      { $eq: ["$provider", "PAYSTACK"] },
+      { $eq: [{ $type: "$paidAt" }, "date"] },
+      { $cond: [{ $isNumber: "$totalMinor" }, { $and: [
+        { $gte: ["$totalMinor", 0] },
+        { $lte: ["$totalMinor", Number.MAX_SAFE_INTEGER] },
+        { $eq: [{ $mod: ["$totalMinor", 1] }, 0] },
+      ] }, false] },
+      // Decimal comparison prevents rounded underpayments from qualifying.
+      { $gte: [{ $multiply: [{ $convert: { input: "$amountPaid", to: "decimal", onError: null, onNull: null } }, 100] }, "$totalMinor"] },
+      { $ne: ["$providerInvoiceId", ""] },
+    ] } } },
+  ];
+}
 // Internal read projection. Callers establish customer or system projection scope first.
 export const SalesCustomerEvidenceRepository = {
   async monitor(orgId: Types.ObjectId) {
+    const now = new Date();
     const org = await Organization.findById(orgId)
-      .select("onboarding portfolioOnboarding createdAt")
+      .select("status onboarding portfolioOnboarding createdAt")
       .lean();
     if (!org)
       throw new AppError(
@@ -44,7 +75,7 @@ export const SalesCustomerEvidenceRepository = {
       Floor.countDocuments({ organizationId, status: "ACTIVE" }),
       Unit.countDocuments({ organizationId, status: { $ne: "INACTIVE" } }),
       OrganizationSubscription.findOne({ organizationId })
-        .select("_id status providerCheckoutReference")
+        .select("_id status currentPeriodEnd providerCheckoutReference")
         .lean(),
       org.onboarding?.invoiceId
         ? SubscriptionInvoice.findOne({
@@ -91,8 +122,16 @@ export const SalesCustomerEvidenceRepository = {
         .sort({ createdAt: -1 })
         .lean(),
     ]);
+    const [paymentProof] = invoice ? await SubscriptionInvoice.aggregate<{
+      commercialVerified: boolean; paidAt: Date; verifiedEvent: Array<{ _id: Types.ObjectId }>;
+    }>([
+      { $match: { _id: invoice._id, organizationId } },
+      ...commercialInvoiceEvidenceStages(now),
+      { $project: { commercialVerified: 1, paidAt: 1, verifiedEvent: 1 } },
+    ]).option({ maxTimeMS: 5000 }) : [];
     const verifiedPayment = !!(
-      org.onboarding?.paymentVerifiedAt &&
+      org.onboarding?.paymentVerifiedAt && org.onboarding.paymentVerifiedAt <= now &&
+      paymentProof?.commercialVerified &&
       invoice?.status === "PAID" &&
       invoice.provider === "PAYSTACK" &&
       invoice.providerInvoiceId &&
@@ -101,6 +140,9 @@ export const SalesCustomerEvidenceRepository = {
       subscription &&
       String(invoice.subscriptionId) === String(subscription._id)
     );
+    const subscriptionActive = !!(verifiedPayment && org.status === "ACTIVE" &&
+      org.onboarding?.state === "ACTIVE" && subscription?.status === "ACTIVE" &&
+      subscription.currentPeriodEnd && subscription.currentPeriodEnd > now);
     const progress = onboardingProgress(org.onboarding?.unitCount, units);
     const lastActivity = new Date(
       Math.max(
@@ -130,9 +172,11 @@ export const SalesCustomerEvidenceRepository = {
       contractStatus: contract?.status ?? "NONE",
       checkoutStarted: !!subscription?.providerCheckoutReference,
       verifiedPayment,
+      paymentEvidenceStatus: verifiedPayment ? "VERIFIED" as const : invoice?.status === "PAID" || !!org.onboarding?.paymentVerifiedAt ? "INCOMPLETE" as const : "NOT_PAID" as const,
+      subscriptionActive,
       verificationEvidence: verifiedPayment && invoice && contract && subscription ? {
         invoiceId: invoice._id, contractId: contract._id, subscriptionId: subscription._id,
-        verifiedAt: org.onboarding?.paymentVerifiedAt,
+        verifiedAt: paymentProof.paidAt, billingEventId: paymentProof.verifiedEvent[0]?._id,
       } : null,
       subscriptionStatus: subscription?.status ?? "NONE",
       properties,
@@ -152,7 +196,7 @@ export const SalesCustomerEvidenceRepository = {
           { label: "Payment verified", achieved: verifiedPayment },
           {
             label: "Subscription active",
-            achieved: subscription?.status === "ACTIVE",
+            achieved: subscriptionActive,
           },
           {
             label: "Expected units configured",

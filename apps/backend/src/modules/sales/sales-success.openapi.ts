@@ -109,7 +109,7 @@ export const salesSuccessPaths = {
   },
   "/sales/success/customers/{id}/onboarding": {
     get: operation(
-      "Read actual inventory, trusted payment evidence and rule-based health factors",
+        "Read actual inventory, processed-provider payment evidence (paymentEvidenceStatus: VERIFIED/INCOMPLETE/NOT_PAID), current verified paid term (subscriptionActive) and rule-based health factors",
     ),
   },
   "/sales/success/customers/{id}/agent-context": {

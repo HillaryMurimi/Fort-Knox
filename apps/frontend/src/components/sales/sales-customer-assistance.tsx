@@ -45,7 +45,7 @@ export function SalesCustomerAssistance({ customer }: { customer: Customer }) {
       {request.outcome && <p className="whitespace-pre-wrap">Recorded outcome: {request.outcome}</p>}
       {can('sales.assistance.manage') && (admin || request.assignedTo === auth.user?._id) && !['COMPLETED', 'CANCELLED'].includes(request.status) && <AssistanceControls key={request.revision ?? 0} request={request} admin={admin} pending={pending} submit={data => void control(request, data)} />}
     </article>)}
-    <div className="flex items-center gap-3"><Button variant="outline" disabled={page === 1 || query.isFetching} onClick={() => setPage(value => value - 1)}>Previous assistance</Button><span className="text-sm">Page {page}</span><Button variant="outline" disabled={query.isFetching || page * 20 >= (query.data?.total ?? 0)} onClick={() => setPage(value => value + 1)}>Next assistance</Button></div>
+    <div className="flex flex-wrap items-center gap-3"><Button variant="outline" disabled={page === 1 || query.isFetching} onClick={() => setPage(value => value - 1)}>Previous assistance</Button><span className="whitespace-nowrap text-sm">Page {page}</span><Button variant="outline" disabled={query.isFetching || page * 20 >= (query.data?.total ?? 0)} onClick={() => setPage(value => value + 1)}>Next assistance</Button></div>
   </section>;
 }
 

@@ -722,3 +722,9 @@ SalesAgentRun adds optional revenueSelection, revenueEvidence and revenueEvidenc
 SalesAgentRun.supervision stores version, stage, generation, revision, policy snapshot, source fingerprint, active administrator owner, deadlines, retry eligibility and resolution. Historical runs remain unchanged. SalesAgentApproval.supervised prevents delegated discovery. Additive sales_workload_due and sales_workload_recent indexes are installed by the existing sales:create-indexes command; no owner database was migrated during implementation.
 
 Contract, recovery matrix and operating runbook: [M3 workload supervision](M3_WORKLOAD_SUPERVISION.md). Delivery evidence: [completion report](completion-reports/2026-11-25-workload-supervision.md).
+
+## M4 commercial conversion evidence (2026-11-26)
+
+SalesAttribution adds optional billingEventId for new evidence-qualified milestones. Existing organization/milestone uniqueness and frozen registration attribution remain intact. No index, collection, migration or historical rewrite is introduced.
+
+Contract and remaining scope: [M4 commercial evidence](M4_COMMERCIAL_EVIDENCE.md). Verification: [delivery report](completion-reports/2026-11-26-commercial-conversion-evidence.md).

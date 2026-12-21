@@ -58,3 +58,9 @@ The existing agent workspace now consumes qualified movement evidence for admini
 The M3 workload layer consumes the existing qualified financial-review sources. Stage recovery revalidates ledger completeness and current authority; it does not create a second revenue model or infer movement from forecasts. Operational counts and latency are explicitly bounded samples, separate from financial metrics.
 
 Contract, recovery matrix and operating runbook: [M3 workload supervision](M3_WORKLOAD_SUPERVISION.md). Delivery evidence: [completion report](completion-reports/2026-11-25-workload-supervision.md).
+
+## M4 commercial conversion evidence (2026-11-26)
+
+The first M4 increment brings Customer 360 and acquisition conversion reporting onto the existing processed-provider evidence join, with exact invoice totals and current paid-term qualification. New attribution retains billing-event lineage; historical claims remain unchanged. Exclusive monetary attribution and retention/baseline acceptance remain open.
+
+Contract and remaining scope: [M4 commercial evidence](M4_COMMERCIAL_EVIDENCE.md). Verification: [delivery report](completion-reports/2026-11-26-commercial-conversion-evidence.md).
