@@ -1525,3 +1525,8 @@ now includes an optional team code. Registration freezes the winning invitation.
 Revenue reuses historical reconciliation for acquisition cash, with a single
 agent/team assignment and an unallocated remainder. No backfill, live outreach
 or deployment. See the [delivery report](completion-reports/2026-12-21-exclusive-acquisition-cash.md).
+
+Verified on remote main at 14:22 EAT, 21 December 2026. Implementation
+`b91f70e0dbbe7aa08b84688184df2fb636006702` passed [Quality 50788242628](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/50788242628)
+for backend, frontend and Coolify images. Next in M4, verify retention
+cohort baselines, customer counts and revenue conservation per currency.

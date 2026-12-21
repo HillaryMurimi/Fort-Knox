@@ -100,7 +100,14 @@ No files deleted.
 
 ## Delivery
 
-Local checks passed. Commit and hosted verification pending push.
+Implementation [`b91f70e0dbbe7aa08b84688184df2fb636006702`](https://github.com/HillaryMurimi/Fort-Knox/commit/b91f70e0dbbe7aa08b84688184df2fb636006702)
+was verified on remote main at 14:22 EAT on 21 December 2026 (Africa/Nairobi).
+[Quality 50788242628](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/50788242628) passed on this exact SHA at 14:22:36 EAT.
+The [backend](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/50788242628/job/156731647776) passed 616 default tests,
+484 E2E tests and static release certification. The
+[frontend](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/50788242628/job/156731648126) passed 356 tests and all three
+browser checks. [Coolify images](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/50788242628/job/156731647152) passed
+the synthetic build and smoke test. Local checks also passed.
 
 ## Boundaries, owner actions and next work
 
