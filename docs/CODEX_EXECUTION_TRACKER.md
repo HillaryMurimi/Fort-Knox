@@ -1546,3 +1546,12 @@ jobs on that SHA. This completes controlled evidence verification across
 commercial conversion, claim reconciliation, exclusive acquisition credit
 and retention. Provider completeness and rollout readiness remain unverified.
 Next is M5 integration, privacy, security and experiment verification.
+
+## 2026-12-21 — M5 financial review privacy
+
+Both financial agents now use a fixed task and scoped movement evidence.
+The full evidence and operator objective remain available for internal review.
+Only the Supervisor receives portfolio totals. Six E2E cases cover the two
+model requests and four incompatible queued tool settings. The browser
+journey checks the privacy notice. See the [completion report](completion-reports/2026-12-21-revenue-model-privacy.md).
+M5 remains open. No deployment, switch change or live traffic was authorized.

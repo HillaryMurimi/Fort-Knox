@@ -770,3 +770,12 @@ The `customers` field is now nullable when membership is unverified. Amounts rem
 decimal minor-unit strings. Failed checks return null measures and expose
 reasons on the matching bridge and cohort rows. The existing authorization,
 audit, range, currency and no-store rules apply. See [retention verification](SUBSCRIPTION_REVENUE_HISTORY.md#m4-retention-verification-2026-12-21).
+
+## Revenue review objective handling
+
+For `POST /api/v1/sales/success/agent-runs`, the required `objective` for
+`REVENUE_SUPERVISOR` and `RETENTION_EXPERIENCE` records the administrator's
+reason for review. A fixed role-specific task goes to the model. The original
+text remains visible in authorized run detail. Selection, command replay,
+approval and response formats are unchanged. A queued financial review with
+incompatible connected tools is blocked with `REVENUE_TOOL_DENIED`.

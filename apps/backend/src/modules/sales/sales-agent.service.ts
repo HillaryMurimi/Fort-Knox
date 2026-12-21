@@ -2,7 +2,7 @@ import { SalesWorkloadService as workloads } from './sales-workload.service.js';
 import { createHash, randomUUID } from "node:crypto";
 import { intelligenceGuidance } from "./sales-intelligence.catalog.js";
 import { AuthorizationService } from '../../core/authorization/authorization.service.js';
-import { loadRevenueReview, revenueDigest } from './sales-revenue-review.service.js';
+import { loadRevenueReview, revenueDigest, revenueModelInput } from './sales-revenue-review.service.js';
 import { isRevenueAgent } from './sales-agent.schemas.js';
 import { Types, type PipelineStage } from "mongoose";
 import { env } from "../../config/env.js";
@@ -675,6 +675,8 @@ export class SalesAgentService {
         );
       const auth = await repository.principal(run.requestedBy);
       await authorizeTask(auth, String(run.leadId), run.agent);
+      if (isRevenueAgent(run.agent) && (run.followUpId || run.researchQuery || run.calendarWindow || run.campaignId))
+        throw new AppError(403, 'REVENUE_TOOL_DENIED', 'Revenue reviews cannot use connected tools');
       if (run.followUpId) await (await import('./sales-followup.service.js')).SalesFollowUpService.assertPreparation(run.followUpId, auth.userId, String(run.leadId), run.commandId);
       if (run.researchQuery) {
         assertSuccessPermission(auth, 'sales.research.execute');
@@ -691,14 +693,14 @@ export class SalesAgentService {
           "AI_NOT_CONFIGURED",
           "No model provider configured",
         );
-      const view = await SalesSuccessService.view(auth, String(run.leadId));
       const revenue = isRevenueAgent(run.agent) ? await loadRevenueReview(auth, String(run.leadId), run.agent, { month: run.revenueSelection?.month, currency: run.revenueSelection?.currency }) : undefined;
+      const view = revenue ? undefined : await SalesSuccessService.view(auth, String(run.leadId));
       const autoCampaign = run.campaignId ? await SalesCampaign.findById(run.campaignId) : null;
       if (run.campaignId) {
         await (await import('./sales-campaign.service.js')).assertCampaignActive(autoCampaign);
         if (autoCampaign?.channel !== 'EMAIL' || !autoCampaign.autoEmailTemplates?.length || run.campaignHash !== autoCampaign.approvedHash) throw new AppError(409, 'AUTONOMOUS_TEMPLATE_REQUIRED', 'Approved email templates changed during the task');
       }
-      const numericUnits = /^\d+$/.test(view.customer.units)
+      const numericUnits = view && /^\d+$/.test(view.customer.units)
         ? Number(view.customer.units)
         : null;
       const pricing =
@@ -714,8 +716,7 @@ export class SalesAgentService {
               }),
             }
           : { basis: "UNKNOWN_UNIT_COUNT_NO_PRICE_PROMISE" };
-      const context = {
-        ...(revenue ? { verifiedRevenueReview: revenue.snapshot } : {}),
+      const crmContext = view && {
         calendarAvailability: run.calendarWindow ? await (await import('./sales-calendar.service.js')).SalesCalendarService.availability(auth, String(run.leadId), { representativeId: run.calendarWindow.representativeId, startsAt: run.calendarWindow.startsAt, endsAt: run.calendarWindow.endsAt }) : { basis: 'NOT_CHECKED_NO_AVAILABLE_SLOT_CLAIM' },
         conversation: ['SALES_OUTREACH', 'FOLLOW_UP'].includes(run.agent)
           ? (await SalesConversationEntry.find({ leadId: run.leadId, contentExpiresAt: { $gt: new Date() }, redactedAt: { $exists: false }, ...((hasSuccessPermission(auth, 'sales.followups.read') && (!view.customer.organizationId || hasSuccessPermission(auth, 'sales.onboarding.read'))) ? {} : { followUpId: { $exists: false } }) }).sort({ occurredAt: -1, _id: -1 }).limit(5).lean()).map(entry => ({
@@ -772,11 +773,14 @@ export class SalesAgentService {
         config = await repository.config(run.agent);
       if (!config?.enabled || config.paused)
         throw new AppError(409, "AGENT_PAUSED", "Agent is disabled or paused");
+      const { context, objective } = revenue
+        ? revenueModelInput(revenue.snapshot)
+        : { context: crmContext, objective: run.objective };
       const inputBound =
         Buffer.byteLength(
           JSON.stringify({
             context,
-            objective: run.objective,
+            objective,
             instructionsText,
             schema: agentOutputSchema.toJSONSchema(),
           }),
@@ -880,7 +884,7 @@ export class SalesAgentService {
         );
       configId = config._id;
       if (run.supervision) { await workloads.validate(run); await workloads.checkpoint(run, owner, "PROVIDER"); }
-      if (run.researchQuery) {
+      if (run.researchQuery && crmContext) {
         const saved = run.researchExpiresAt && run.researchExpiresAt > now && run.researchHash === payloadHash(run.researchSources)
           ? researchSourceSchema.array().max(3).safeParse(run.researchSources) : null;
         let sources: ResearchSource[];
@@ -902,14 +906,14 @@ export class SalesAgentService {
             type: 'sales.research.expire', payload: { runId: String(run._id) }, availableAt: expiresAt, maxAttempts: 5,
           } }, { session, upsert: true });
         });
-        context.researchSources = sources;
-        if (Buffer.byteLength(JSON.stringify({ context, objective: run.objective, instructionsText, schema: agentOutputSchema.toJSONSchema() })) + 2048 > inputBound)
+        crmContext.researchSources = sources;
+        if (Buffer.byteLength(JSON.stringify({ context, objective, instructionsText, schema: agentOutputSchema.toJSONSchema() })) + 2048 > inputBound)
           throw new AppError(400, 'AGENT_CONTEXT_TOO_LARGE', 'Research source evidence exceeds the reserved context bound');
       }
       const result = await salesModelProvider().generate({
         instructions: instructionsText,
         context,
-        objective: run.objective,
+        objective,
         maxOutputTokens: config.maxOutputTokens,
         signal: heartbeat ? AbortSignal.any([heartbeat.signal, AbortSignal.timeout(env.SALES_AI_TIMEOUT_SECONDS * 1000)]) : AbortSignal.timeout(env.SALES_AI_TIMEOUT_SECONDS * 1000),
       });
@@ -922,7 +926,7 @@ export class SalesAgentService {
           "AGENT_TOOL_DENIED",
           "Agent proposed a tool outside its fixed policy",
         );
-      if (output.action.sourceUrls.some(url => !context.researchSources.some(source => source.url === url)))
+      if (output.action.sourceUrls.some(url => !crmContext?.researchSources.some(source => source.url === url)))
         throw new AppError(
           400,
           "RESEARCH_EVIDENCE_REQUIRED",
@@ -934,7 +938,7 @@ export class SalesAgentService {
       if (run.calendarWindow) {
         assertSuccessPermission(currentActor, 'sales.meetings.create');
         if (!currentActor.isPlatformAdmin && run.calendarWindow.representativeId !== String(currentActor.userId)) throw new AppError(403, 'FORBIDDEN', 'Calendar scope changed during generation');
-        if (output.action.tool === 'MEETING_PROPOSAL' && 'busy' in context.calendarAvailability) validateCalendarProposal(output.action.text, run.calendarWindow, context.calendarAvailability.busy);
+        if (output.action.tool === 'MEETING_PROPOSAL' && crmContext && 'busy' in crmContext.calendarAvailability) validateCalendarProposal(output.action.text, run.calendarWindow, crmContext.calendarAvailability.busy);
       }
       if (run.researchQuery) { assertSuccessPermission(currentActor, 'sales.research.execute'); await assertSwitchEnabled('SALES_RESEARCH'); }
       await assertSwitchEnabled("SALES_AI_RUNTIME");
@@ -960,7 +964,7 @@ export class SalesAgentService {
               output,
               ...(revenue ? { revenueEvidence: revenue.snapshot, revenueEvidenceHash: revenue.hash } : {}),
               autonomousTemplateSelected: selectedAutonomousTemplate,
-              contextOrganizationId: view.customer.organizationId ?? null,
+              contextOrganizationId: revenue?.snapshot.organizationId ?? view?.customer.organizationId ?? null,
               providerRequestId: result.requestId,
               model: result.model,
               inputTokens: result.inputTokens,
@@ -1034,6 +1038,7 @@ export class SalesAgentService {
             ? "AI_TIMEOUT"
             : "AI_EXECUTION_FAILED";
       const blocked = [
+        'REVENUE_TOOL_DENIED',
         'REVENUE_EVIDENCE_INCOMPLETE', 'REVENUE_EVIDENCE_CHANGED', 'REVENUE_IDENTITY_REQUIRED', 'REVENUE_TRIGGER_UNAVAILABLE', 'PLATFORM_ADMIN_REQUIRED',
         "AI_NOT_CONFIGURED",
         "RESEARCH_NOT_CONFIGURED",

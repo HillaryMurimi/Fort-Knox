@@ -154,6 +154,7 @@ export function SalesAgentControl({ leadId }: { leadId?: string | undefined }) {
                       Task objective
                       <textarea
                         name="objective"
+                        aria-describedby={['REVENUE_SUPERVISOR', 'RETENTION_EXPERIENCE'].includes(a.key) ? `objective-policy-${a.key}` : undefined}
                         required
                         minLength={5}
                         maxLength={2000}
@@ -161,6 +162,11 @@ export function SalesAgentControl({ leadId }: { leadId?: string | undefined }) {
                         className={field}
                       />
                     </label>
+                    {['REVENUE_SUPERVISOR', 'RETENTION_EXPERIENCE'].includes(a.key) && (
+                      <p id={`objective-policy-${a.key}`} className="text-xs text-muted-foreground">
+                        Your objective stays in the internal review record. The model receives a fixed task and verified financial evidence. Keep personal details out of this field.
+                      </p>
+                    )}
                     {a.key === 'LEAD_RESEARCHER' && can('sales.research.execute') && <label className="block text-sm">Optional permitted-source search
                       <input name="researchQuery" className={field} minLength={3} maxLength={300} placeholder="Rental property management companies in Kenya" />
                       <span className="mt-1 block text-xs text-muted-foreground">Uses the configured licensed connector. Do not include private contact details. Source excerpts are unverified evidence for review.</span>

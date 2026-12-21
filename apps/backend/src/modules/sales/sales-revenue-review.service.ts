@@ -236,3 +236,50 @@ export async function loadRevenueReview(
     observedAt: now.toISOString(),
   };
 }
+
+/** The approval snapshot stays internal. Only movement IDs are needed for model citations. */
+export function revenueModelInput(
+  snapshot: Awaited<ReturnType<typeof loadRevenueReview>>["snapshot"],
+) {
+  const { bridge, trigger } = snapshot;
+  const supervisor = trigger === "CLOSED_MONTH_REVIEW";
+  return {
+    objective: supervisor
+      ? "Review the verified closed-month totals and selected customer movements internally."
+      : "Review the verified customer loss event for internal investigation.",
+    context: {
+      verifiedRevenueReview: {
+        month: snapshot.month,
+        currency: snapshot.currency,
+        trigger,
+        ...(supervisor
+          ? {
+              bridge: {
+                openingMinor: bridge.openingMinor,
+                newMinor: bridge.newMinor,
+                reactivationMinor: bridge.reactivationMinor,
+                expansionMinor: bridge.expansionMinor,
+                contractionMinor: bridge.contractionMinor,
+                churnedMinor: bridge.churnedMinor,
+                closingMinor: bridge.closingMinor,
+              },
+            }
+          : {}),
+        sources: snapshot.sources.map((source) => ({
+          id: source.id,
+          kind: source.kind,
+          effectiveAt: source.effectiveAt,
+          previousMinor: source.previousMinor,
+          newMinor: source.newMinor,
+        })),
+        subscriptionStatus: snapshot.subscriptionState.status,
+        consent: snapshot.consent,
+        optedOut: snapshot.optedOut,
+        providerCompleteness: snapshot.providerCompleteness,
+        customerContactAuthorized: snapshot.customerContactAuthorized,
+        financialMutationAuthorized: snapshot.financialMutationAuthorized,
+        autonomousInterventionsEnabled: snapshot.autonomousInterventionsEnabled,
+      },
+    },
+  };
+}

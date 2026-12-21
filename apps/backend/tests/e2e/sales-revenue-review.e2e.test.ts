@@ -32,7 +32,10 @@ import { OrganizationSubscription } from "../../src/database/models/Organization
 import { AuditService } from "../../src/modules/audit/audit.service.js";
 import { SalesAgentService as service } from "../../src/modules/sales/sales-agent.service.js";
 import { SalesSuccessService } from "../../src/modules/sales/sales-success.service.js";
-import { setSalesModelTestProvider } from "../../src/integrations/ai/sales-model.provider.js";
+import {
+  type SalesModelRequest,
+  setSalesModelTestProvider,
+} from "../../src/integrations/ai/sales-model.provider.js";
 import { completedAdminFixture } from "../helpers/admin-assurance.js";
 import { revenueReviewFixture } from "../helpers/revenue-review-fixture.js";
 import type { AuthenticatedUser } from "../../src/core/types/auth.js";
@@ -46,6 +49,7 @@ describe.skipIf(!process.env.RUN_E2E)(
       leadId: string,
       token: string,
       calls: number;
+    const requests: SalesModelRequest[] = [];
     const app = createApp(),
       base = "/api/v1/sales/success";
     const output: AgentOutput = {
@@ -147,9 +151,11 @@ describe.skipIf(!process.env.RUN_E2E)(
           dailyBudgetMicroUsd: 0,
         });
       calls = 0;
+      requests.length = 0;
       setSalesModelTestProvider({
         configured: () => true,
-        generate: async () => {
+        generate: async (input) => {
+          requests.push(input);
           calls++;
           return {
             output,
@@ -190,6 +196,135 @@ describe.skipIf(!process.env.RUN_E2E)(
         await SalesActivity.countDocuments({ kind: "sales.agent.note" }),
       ).toBe(0);
     }
+
+    it.each(["REVENUE_SUPERVISOR", "RETENTION_EXPERIENCE"])(
+      "limits %s model input while preserving the internal evidence and objective",
+      async (agent) => {
+        const other = await revenueReviewFixture(
+          String(new Types.ObjectId()),
+          admin.userId,
+          false,
+        );
+        const objective =
+          "Internal reason for review from operator@example.test";
+        await SalesSuccessService.note(admin, leadId, {
+          text: "Private onboarding detail for resident@example.test",
+        });
+        await SalesLead.updateOne(
+          { _id: leadId },
+          { $set: { consent: "OPTED_OUT", optedOutAt: new Date() } },
+        );
+        const run = await service.create(admin, task({ agent, objective }));
+        await service.execute(run.id);
+        const view = await service.view(admin, run.id);
+        expect(view.run.objective).toBe(objective);
+        expect(view.run.revenueEvidence).toMatchObject({
+          leadId,
+          bridge: { openingMinor: "2000000", closingMinor: "1000000" },
+          sources: [
+            {
+              invoiceId: expect.any(String),
+              contractId: expect.any(String),
+              billingEventId: expect.any(String),
+            },
+            { kind: "CANCELLATION" },
+          ],
+        });
+        expect(requests).toHaveLength(1);
+        const serialized = JSON.stringify(requests[0]);
+        for (const privateValue of [
+          "Review customer",
+          "Inspect retained evidence",
+          "@example.test",
+          leadId,
+          String(other.org),
+          String(other.sub),
+          String(view.run.contextOrganizationId),
+          "invoiceId",
+          "subscriptionId",
+          "contractId",
+          "billingEventId",
+          "webhookEventId",
+          "reportEvidenceHash",
+        ])
+          expect(serialized).not.toContain(privateValue);
+        const movements = await SubscriptionMovement.find({
+          organizationId: view.run.contextOrganizationId,
+        }).sort({ sequence: 1 });
+        expect(requests[0].context).toEqual({
+          verifiedRevenueReview: {
+            month: "2026-07",
+            currency: "KES",
+            trigger:
+              agent === "REVENUE_SUPERVISOR"
+                ? "CLOSED_MONTH_REVIEW"
+                : "CANCELLATION",
+            ...(agent === "REVENUE_SUPERVISOR"
+              ? {
+                  bridge: {
+                    openingMinor: "2000000",
+                    newMinor: "0",
+                    reactivationMinor: "0",
+                    expansionMinor: "0",
+                    contractionMinor: "0",
+                    churnedMinor: "1000000",
+                    closingMinor: "1000000",
+                  },
+                }
+              : {}),
+            sources: movements.map((movement) => ({
+              id: String(movement._id),
+              kind: movement.kind,
+              effectiveAt: movement.effectiveAt.toISOString(),
+              previousMinor: movement.previousMinor,
+              newMinor: movement.newMinor,
+            })),
+            subscriptionStatus: "CANCELLED",
+            consent: "OPTED_OUT",
+            optedOut: true,
+            providerCompleteness: "NOT_CERTIFIED",
+            customerContactAuthorized: false,
+            financialMutationAuthorized: false,
+            autonomousInterventionsEnabled: false,
+          },
+        });
+        expect(await approve(view)).toEqual({
+          status: "COMPLETED",
+          dispatched: false,
+        });
+        await noOutbound();
+      },
+    );
+
+    it.each([
+      { followUpId: new Types.ObjectId() },
+      { campaignId: new Types.ObjectId() },
+      {
+        calendarWindow: {
+          representativeId: String(new Types.ObjectId()),
+          startsAt: "2026-07-01T00:00:00Z",
+          endsAt: "2026-07-01T01:00:00Z",
+        },
+      },
+      { researchQuery: "Private customer details" },
+    ])(
+      "refuses an incompatible persisted tool before model dispatch %j",
+      async (fields) => {
+        const run = await service.create(admin, task());
+        await SalesAgentRun.updateOne({ _id: run.id }, { $set: fields });
+        expect(await service.execute(run.id)).toMatchObject({
+          blocked: true,
+          code: "REVENUE_TOOL_DENIED",
+        });
+        expect(await service.execute(run.id)).toEqual({ skipped: true });
+        expect(
+          (await SalesAgent.findOne({ key: "RETENTION_EXPERIENCE" }))?.dailyRuns,
+        ).toBe(0);
+        expect(requests).toHaveLength(0);
+        expect(await SalesAgentApproval.countDocuments()).toBe(0);
+        await noOutbound();
+      },
+    );
 
     it("binds approved internal review to exact evidence, preserves opt-out, and replays neither approval nor jobs", async () => {
       await SalesLead.updateOne(

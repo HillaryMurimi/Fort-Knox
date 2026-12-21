@@ -443,3 +443,12 @@ missing organizations, fractional underpayments and late evidence conflicts.
 Exercise real transactions, replay, authenticated report reads, both proposal
 gates and the expanded monthly checks in both themes. Verify unavailable
 denominators stay null. See [the evidence rules](SUBSCRIPTION_REVENUE_HISTORY.md#m4-retention-verification-2026-12-21).
+
+## M5 financial model privacy regression
+
+Use the replica-set revenue review suite with a controlled model. Seed two
+organizations and compare the complete model context for each financial agent.
+Include private CRM and operator text, an opted-out customer and a separate
+active subscription. Verify exact movement values, Supervisor-only totals,
+retained approval evidence, no outbound work and blocked replay of incompatible
+tools before spending. The sales browser journey checks the objective notice.

@@ -335,3 +335,14 @@ Financial agent output is isolated from delegated CRM notes/lists. Retained sour
 M3 stage checkpoints, approvals and controls commit with audit. Lease ownership, generation, state and deadlines fence execution; expected revisions and command IDs fence operator controls. Recovery cannot replay unknown provider outcomes or reset attempt/age limits. Changed financial proof, source/consent fingerprints, revoked actors and disabled policies block further work. Cancellation cannot recall an external request. Supervised tasks reject autonomous campaign/follow-up bindings; live contact and financial effects retain their independent policies.
 
 Contract, recovery matrix and operating runbook: [M3 workload supervision](M3_WORKLOAD_SUPERVISION.md). Delivery evidence: [completion report](completion-reports/2026-11-25-workload-supervision.md).
+
+## M5 revenue review privacy
+
+The financial worker uses an explicit allowlist for Revenue Supervisor and
+Retention & Experience. Keep customer names, arbitrary CRM text, task notes,
+lead and organization IDs, subscription IDs, billing proof references and
+evidence fingerprints inside the application. Movement IDs remain sensitive
+references. Only the Supervisor needs portfolio bridge amounts. Preserve
+platform authorization, analytics and runtime switches, cost limits and
+full-snapshot revalidation independently of the model input. See
+[Revenue agent reviews](REVENUE_AGENT_REVIEWS.md#M5-financial-model-inputs).

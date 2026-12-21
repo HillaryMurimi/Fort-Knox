@@ -54,3 +54,24 @@ A second activation after churn cannot be treated as new business, even
 when the monetary equation alone balances. Reconciliation failure uses
 REVENUE_EVIDENCE_INCOMPLETE before proposing any action. No new tools,
 permissions or contact channels are enabled.
+
+## M5 financial model inputs
+
+The worker keeps two representations of a qualified review. Administrators
+retain the full evidence, including organization, proof references and revisions,
+for source inspection, change detection and approval. The model receives a
+fixed review objective. The operator's free-text objective stays in the
+access-controlled run record. It remains part of command replay validation.
+
+Both agents receive the selected month, currency, trigger, customer movement
+IDs for citation, kinds, effective dates, exact previous and new values,
+subscription status, consent, opt-out and review restrictions. Only the
+Supervisor receives the seven verified monthly bridge amounts across the
+selected currency. Retention receives no portfolio totals. Neither agent
+loads the general CRM timeline or meetings for generation. The request size
+used for budget reservation reflects the projected input.
+
+A queued financial review with campaign, calendar, research or follow-up
+settings is blocked before connected tools or model spending. Approval still
+requires the full current evidence fingerprint. The model input is sensitive
+financial data even after minimization. Provider review remains required.

@@ -84,3 +84,12 @@ verification. No live activation or deployment is part of this work.
 M4 engineering acceptance completed on 21 December 2026 with
 [`b3a98cc` on main](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/50800012957). The next milestone is M5.
 Live provider completeness and production readiness remain separate checks.
+
+## M5 financial review privacy
+
+The first M5 increment isolates the model request from internal approval
+evidence for both financial agents. See [review boundaries](REVENUE_AGENT_REVIEWS.md).
+Continue with integration and access checks across onboarding, CRM and
+billing, then verify contact controls, experiment attribution and minimum
+samples, and resolve remaining dependency findings. M6 staging readiness and
+live activation are separate decisions.
