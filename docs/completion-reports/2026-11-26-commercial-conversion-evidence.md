@@ -2,10 +2,25 @@
 
 ## Verdict and repository
 
-**Local verification passed on 2026-12-21 at 08:19 Africa/Nairobi.**
-The first M4 increment began on 2026-11-26 from main at
-`0478032a79f6bc2dea71ab3b08c376fd40dafc62`. Hosted acceptance is pending.
+**The first M4 increment passed hosted Quality on 2026-12-21 at 08:28:12 Africa/Nairobi.**
+Work began on 2026-11-26 from main at `0478032a79f6bc2dea71ab3b08c376fd40dafc62`.
+Local checks finished on December 21 at 08:19. We verified
+[implementation `ce917d4be7637c0f60e02051ec79abd6996de0f3`](https://github.com/HillaryMurimi/Fort-Knox/commit/ce917d4be7637c0f60e02051ec79abd6996de0f3)
+on remote main after a normal fast-forward push.
 Historical reconciliation, allocation and retention work remain open.
+
+## Hosted acceptance
+
+[Quality 50734452730](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/50734452730) completed successfully. All three jobs
+reported the implementation SHA above.
+
+- [Backend](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/50734452730/job/156555513404) passed typecheck, lint, 614 default tests
+  with 459 gated skips, all 466 E2E tests in 23 files, build and static certification.
+- [Frontend](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/50734452730/job/156555513510) passed typecheck, lint, 353 tests,
+  production build, 12 status cases and both browser journeys for platform
+  administration and sales. The additional self-service journey ran locally.
+- [Coolify images](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/50734452730/job/156555513092) passed the build and smoke test
+  with synthetic services. Staging and production remain undeployed.
 
 ## Implemented and root cause
 

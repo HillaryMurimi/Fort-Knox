@@ -53,6 +53,6 @@ Contract, recovery matrix and operating runbook: [M3 workload supervision](M3_WO
 
 ## M4 commercial conversion evidence (2026-11-26)
 
-First M4 increment closes weaker CRM/funnel payment qualification and protects attribution, lifecycle and follow-up consumers from incomplete paid evidence. Local/hosted acceptance is in progress. Full M4 remains open for legacy attribution reconciliation, exclusive monetary allocation and retention/cohort baseline verification.
+The first M4 increment requires processed payment evidence for new CRM and funnel conversions and keeps incomplete payments out of checkout reminders. Implementation `ce917d4be7637c0f60e02051ec79abd6996de0f3` passed [Quality 50734452730](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/50734452730) on main on 2026-12-21. Next, reconcile legacy attribution against retained evidence. Exclusive monetary allocation and retention cohort baseline verification remain open.
 
 Contract and remaining scope: [M4 commercial evidence](M4_COMMERCIAL_EVIDENCE.md). Verification: [delivery report](completion-reports/2026-11-26-commercial-conversion-evidence.md).
