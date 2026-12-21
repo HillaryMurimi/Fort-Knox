@@ -14,6 +14,9 @@ const cohort = {
   firstCampaignId: 1,
   lastCampaignId: 1,
   referralCampaignId: 1,
+  winningLinkId: 1,
+  creditAgent: 1,
+  creditTeam: 1,
   evidenceLinkIds: 1,
   observedAt: 1,
 };
@@ -26,6 +29,9 @@ interface Cohort {
   firstCampaignId?: Id;
   lastCampaignId?: Id;
   referralCampaignId?: Id;
+  winningLinkId?: Id;
+  creditAgent?: string;
+  creditTeam?: string;
   evidenceLinkIds?: Id[];
   observedAt: Date;
 }
@@ -101,38 +107,8 @@ function scoped(
   };
 }
 
-export async function attributionEvidence(
-  now: Date,
-  after?: string,
-  organizationId?: string,
-) {
-  const rows = await SalesAttribution.aggregate<ClaimEvidence>([
-    {
-      $match: {
-        $expr: {
-          $and: [
-            { $eq: [{ $type: "$_id" }, "objectId"] },
-            {
-              $in: [
-                "$milestone",
-                [
-                  "PAYMENT_VERIFIED",
-                  "SUBSCRIPTION_ACTIVATED",
-                  "ONBOARDING_COMPLETED",
-                ],
-              ],
-            },
-          ],
-        },
-        ...(after && { _id: { $lt: new Types.ObjectId(after) } }),
-        ...(organizationId && {
-          organizationId: new Types.ObjectId(organizationId),
-        }),
-      },
-    },
-    { $sort: { _id: -1 } },
-    ...organizationJoin(live),
-    { $limit: pageSize + 1 },
+export function claimSources(now: Date, paymentOnly = false): PipelineStage[] {
+  const stages: PipelineStage[] = [
     {
       $project: {
         ...cohort,
@@ -201,38 +177,78 @@ export async function attributionEvidence(
         },
       },
     ]),
-    scoped(
-      "subscriptionmovements",
-      "paidSource",
-      "activations",
-      [
-        {
-          $match: {
-            dataset: "LIVE",
-            kind: "ACTIVATION",
-            sourceKind: "VERIFIED_PAYMENT",
-            sequence: 1,
-            previousMinor: "0",
-            completeFromStart: true,
-            gaps: { $size: 0 },
+  ];
+  if (!paymentOnly)
+    stages.push(
+      scoped(
+        "subscriptionmovements",
+        "paidSource",
+        "activations",
+        [
+          {
+            $match: {
+              dataset: "LIVE",
+              kind: "ACTIVATION",
+              sourceKind: "VERIFIED_PAYMENT",
+              sequence: 1,
+              previousMinor: "0",
+              completeFromStart: true,
+              gaps: { $size: 0 },
+            },
           },
-        },
-        {
-          $project: {
-            invoiceId: 1,
-            subscriptionId: 1,
-            contractId: 1,
-            billingEventId: 1,
-            currency: 1,
-            newMinor: 1,
-            effectiveAt: 1,
-            recordedAt: 1,
-            sourceReference: 1,
+          {
+            $project: {
+              invoiceId: 1,
+              subscriptionId: 1,
+              contractId: 1,
+              billingEventId: 1,
+              currency: 1,
+              newMinor: 1,
+              effectiveAt: 1,
+              recordedAt: 1,
+              sourceReference: 1,
+            },
           },
+        ],
+        "sourceKey",
+      ),
+    );
+  return stages;
+}
+
+export async function attributionEvidence(
+  now: Date,
+  after?: string,
+  organizationId?: string,
+) {
+  const rows = await SalesAttribution.aggregate<ClaimEvidence>([
+    {
+      $match: {
+        $expr: {
+          $and: [
+            { $eq: [{ $type: "$_id" }, "objectId"] },
+            {
+              $in: [
+                "$milestone",
+                [
+                  "PAYMENT_VERIFIED",
+                  "SUBSCRIPTION_ACTIVATED",
+                  "ONBOARDING_COMPLETED",
+                ],
+              ],
+            },
+          ],
         },
-      ],
-      "sourceKey",
-    ),
+        ...(after && { _id: { $lt: new Types.ObjectId(after) } }),
+        ...(organizationId && {
+          organizationId: new Types.ObjectId(organizationId),
+        }),
+      },
+    },
+    { $sort: { _id: -1 } },
+    ...organizationJoin(live),
+    { $limit: pageSize + 1 },
+    ...claimSources(now),
   ])
     .readConcern("snapshot")
     .option({ maxTimeMS: 15000 });

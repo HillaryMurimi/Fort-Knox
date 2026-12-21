@@ -16,6 +16,7 @@ import { targetPeriod, targetPerformance } from './sales-revenue.calculations.js
 import { growthReadiness } from './sales-growth.recommendations.js';
 import { objectId } from './sales-success.schemas.js';
 import { attributionReviewQuery, revenueHistoryQuery, revenueMovementQuery } from './sales-revenue.schemas.js';
+import { allocationSummary, attributedActual } from './sales-cash-allocation.js';
 import { attributionEvidence } from './sales-attribution-reconciliation.repository.js';
 import { reconcileAttribution } from './sales-attribution-reconciliation.js';
 import { RevenueHistoryRepository } from './revenue-history.repository.js';
@@ -32,7 +33,7 @@ const limitations = [
   'Cash is gross verified Paystack subscription collections with signed contracts and integer invoice totals; refunds, fees, taxes and recognized revenue are not reconciled here.',
   'MRR is the current paid active subscription commercial snapshot, counted once per organization. ARR is MRR multiplied by 12, not collected cash or a forecast.',
   'Missing billing proof, signed contracts or commercial snapshots are excluded. Zero means no qualifying evidence; completeness against the provider is not certified.',
-  'Campaign attribution uses the retained registration cohort. Unattributed cash remains visible; agent and team monetary attribution is unavailable.',
+  'Campaign attribution uses the retained registration cohort. Agent and team credit share a single verified acquisition payment. Renewals and unsupported claims remain unallocated.',
   'Operational counts are retained CRM records at query time, not historical stage transitions. Reply counts are correlated messages, not unique customers. Costs are configured estimates in micro-USD, not expenses.',
 ];
 async function validateScope(policy: RevenueTargetPolicy) {
@@ -83,11 +84,14 @@ export class SalesRevenueService {
       SalesRevenueRepository.financials(range.from, range.to, selection.currency, now, selection.campaignId),
       SalesRevenueRepository.operations(range.from, range.to),
     ]);
-    await AuditService.record({ actorUserId: auth.userId, action: 'sales.revenue.viewed', resourceType: 'SalesRevenue', metadata: { ...selection } });
+    await AuditService.record({ actorUserId: auth.userId, action: 'sales.revenue.viewed', resourceType: 'SalesRevenue', metadata: {
+      ...selection, creditRule: 'APPROVED_ACQUISITION_V1', gross: finance.cash,
+      assigned: finance.allocation?.assigned ?? null, unassigned: finance.allocation?.unassigned ?? null,
+    } });
     return { asOf: now, range: { from: range.from, to: range.to, timeZone: 'Africa/Nairobi' }, currency: selection.currency,
-      ...finance, currentARR: { amountMinor: String(BigInt(finance.currentMRR.amountMinor) * 12n), count: finance.currentMRR.count },
+      ...finance, allocation: allocationSummary(finance.allocation), currentARR: { amountMinor: String(BigInt(finance.currentMRR.amountMinor) * 12n), count: finance.currentMRR.count },
       operations, operationsScope: 'ALL_CRM_RECORDS', growthIntelligence: growthReadiness(operations), limitations,
-      unavailable: ['Historical movements and retention in this current-snapshot view (use Movement & retention history)', 'Recognized revenue', 'Net collections after refunds and fees', 'Gross margin / net profit', 'CAC / LTV', 'Monetary pipeline coverage', 'Agent / team revenue attribution'],
+      unavailable: ['Historical movements and retention in this current-snapshot view (use Movement & retention history)', 'Recognized revenue', 'Net collections after refunds and fees', 'Gross margin / net profit', 'CAC / LTV', 'Monetary pipeline coverage', 'Agent / team recurring revenue attribution'],
     };
   }
   static async list(auth: AuthenticatedUser, raw: unknown) {
@@ -100,16 +104,22 @@ export class SalesRevenueService {
     if (!target) throw new AppError(404, 'TARGET_NOT_FOUND', 'Revenue target not found');
     const policy = revenueTargetPolicySchema.parse(target.policy), now = new Date(), period = targetPeriod(policy);
     let actualMinor: string | null = null, unavailableReason: string | null = null;
-    if (['AGENT', 'TEAM'].includes(policy.scope)) unavailableReason = 'Auditable monetary attribution for agents and teams is not available.';
+    if (['AGENT', 'TEAM'].includes(policy.scope) && policy.metric !== 'COLLECTED_CASH') unavailableReason = 'Exclusive agent and team credit covers acquisition cash only.';
     else if (['NEW_MRR', 'RECOGNIZED_REVENUE'].includes(policy.metric)) unavailableReason = 'Historical target attribution and revenue recognition are not certified. Review the separate evidence-qualified monthly bridge.';
     else if (now < period.from) unavailableReason = 'The target period has not started.';
     else if (policy.metric !== 'COLLECTED_CASH' && now >= period.to) unavailableReason = 'A historical recurring revenue snapshot is not available.';
     else {
       const finance = await SalesRevenueRepository.financials(period.from, new Date(Math.min(now.getTime(), period.to.getTime())), policy.currency, now, policy.scope === 'CAMPAIGN' ? policy.scopeId : undefined);
-      actualMinor = policy.metric === 'COLLECTED_CASH' ? finance.cash.amountMinor : String(BigInt(finance.currentMRR.amountMinor) * (policy.metric === 'CURRENT_ARR' ? 12n : 1n));
+      if (policy.scope === 'AGENT' || policy.scope === 'TEAM') {
+        actualMinor = attributedActual(finance.allocation, policy.scope, policy.scopeId);
+        if (actualMinor === null) unavailableReason = finance.allocation
+          ? 'No verified acquisition payment matched this assignment.'
+          : 'The attribution evidence could not be reconciled for this period.';
+      } else actualMinor = policy.metric === 'COLLECTED_CASH' ? finance.cash.amountMinor : String(BigInt(finance.currentMRR.amountMinor) * (policy.metric === 'CURRENT_ARR' ? 12n : 1n));
     }
     const history = await targets.history(target._id);
-    await AuditService.record({ actorUserId: auth.userId, action: 'sales.revenue.target.viewed', resourceType: 'SalesRevenueTarget', resourceId: target._id });
+    await AuditService.record({ actorUserId: auth.userId, action: 'sales.revenue.target.viewed', resourceType: 'SalesRevenueTarget', resourceId: target._id,
+      metadata: { revision: target.revision, actualMinor, currency: policy.currency, scope: policy.scope, metric: policy.metric } });
     return { target, period, asOf: now, ...targetPerformance(policy, actualMinor), unavailableReason, limitations, history, historyLimit: 20 };
   }
   static async create(auth: AuthenticatedUser, raw: unknown) {

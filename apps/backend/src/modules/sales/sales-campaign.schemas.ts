@@ -1,9 +1,11 @@
 import { z } from 'zod';
 import { objectId } from './sales-success.schemas.js';
 import { autonomousEmailTemplateSchema } from './sales-autonomous-email.policy.js';
+export const revenueTeamCode = z.string().regex(/^[a-z][a-z0-9_-]{0,47}$/);
 export const campaignSchema = z.object({
   name: z.string().trim().min(3).max(160), description: z.string().trim().min(10).max(4000),
   audience: z.string().trim().min(10).max(2000), market: z.string().trim().min(2).max(120),
+  revenueTeam: revenueTeamCode.optional(),
   channel: z.enum(['EMAIL', 'SMS', 'WHATSAPP']),
   startsAt: z.iso.datetime({ offset: true }), endsAt: z.iso.datetime({ offset: true }),
   messaging: z.string().trim().min(10).max(12000), selectionCriteria: z.string().trim().min(10).max(2000),

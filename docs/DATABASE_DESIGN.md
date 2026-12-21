@@ -728,3 +728,12 @@ Contract, recovery matrix and operating runbook: [M3 workload supervision](M3_WO
 SalesAttribution adds optional billingEventId for new evidence-qualified milestones. Existing organization/milestone uniqueness and frozen registration attribution remain intact. No index, collection, migration or historical rewrite is introduced.
 
 Contract and remaining scope: [M4 commercial evidence](M4_COMMERCIAL_EVIDENCE.md). Verification: [delivery report](completion-reports/2026-11-26-commercial-conversion-evidence.md).
+
+## M4 campaign cash assignment (2026-12-21)
+
+SalesCampaign adds optional revenueTeam, a reviewed reporting code of up to
+48 characters. SalesAttribution adds optional immutable winningLinkId,
+creditAgent and creditTeam. The existing unique organization/milestone index
+and insert-only cohort projection preserve one acquisition claim. Existing
+tracking-link and invoice identifiers resolve source evidence. No new
+collection, index, migration or backfill. See [allocation rules](M4_COMMERCIAL_EVIDENCE.md#exclusive-acquisition-cash-2026-12-21).

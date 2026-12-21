@@ -309,6 +309,7 @@ try {
   assert.equal(await page.getByText(/NOT CONFIGURED.*instructions v1/).count(), 8);
   await page.getByRole('button', { name: 'Campaigns', exact: true }).click();
   await page.getByLabel('Campaign name', { exact: true }).fill('Browser owner campaign');
+  await page.getByLabel('Revenue team code (optional)').fill('east-region');
   await page.getByLabel('Description', { exact: true }).fill('Controlled browser campaign for customer invitation verification.');
   await page.getByLabel('Target audience', { exact: true }).fill('Property owners requesting a migration briefing');
   await page.getByLabel('Market', { exact: true }).fill('Kenya');
@@ -319,6 +320,7 @@ try {
   await page.getByLabel('Lead selection criteria', { exact: true }).fill('Manually reviewed customers who requested a demonstration');
   await page.getByRole('button', { name: 'Save draft campaign', exact: true }).click();
   const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Browser owner campaign', exact: true }) });
+  await card.getByText('Revenue team · east-region', { exact: true }).waitFor();
   await card.waitFor();
   for (const [action, state] of [['SUBMIT', 'PENDING APPROVAL'], ['APPROVE', 'APPROVED'], ['ACTIVATE', 'ACTIVE']]) {
     await card.getByRole('combobox', { name: 'Campaign action', exact: true }).selectOption(action);
@@ -343,6 +345,9 @@ try {
   await page.getByRole('heading', { name: 'Revenue Command Center', exact: true }).waitFor();
   await page.getByRole('button', { name: 'Current month', exact: true }).click();
   await page.getByText('No targets configured.', { exact: false }).waitFor();
+  const allocation = page.getByRole('region', { name: 'Acquisition cash by agent and team' });
+  await allocation.getByText('Unallocated', { exact: true }).waitFor();
+  await allocation.getByText('No verified assignments in this period.').waitFor();
   await page.getByRole('button', { name: 'New target', exact: true }).click();
   await page.getByLabel('Target name', { exact: true }).fill('Browser verified collections');
   await page.getByLabel('Calendar period start (Nairobi)', { exact: true }).fill('2020-01-01');
@@ -398,6 +403,38 @@ try {
   await page.keyboard.press('Escape');
   await movementDialog.waitFor({ state: 'hidden' });
   assert.equal(await page.getByRole('button', { name: 'Inspect source 2', exact: true }).evaluate(e => e === document.activeElement), true, 'Source dialog restores focus');
+  // Pair a qualified assignment with the legacy January payment. Exercise the
+  // same API and exact totals as the operator without changing the legacy row.
+  const creditDb = await mongoose.createConnection(mongo.getUri('sales-browser-test')).asPromise();
+  const creditOrg = new mongoose.Types.ObjectId(), creditLink = new mongoose.Types.ObjectId();
+  try {
+    const oid = () => new mongoose.Types.ObjectId();
+    const organizationId = creditOrg, subscriptionId = oid(), contractId = oid(), invoiceId = oid(), billingEventId = oid();
+    const winningLinkId = creditLink, leadId = oid(), campaignId = oid(), at = new Date('2025-01-06T12:00:00Z');
+    await creditDb.collection('organizations').insertOne({ _id: organizationId, slug: 'credit-browser', status: 'ACTIVE' });
+    await creditDb.collection('organizationsubscriptions').insertOne({ _id: subscriptionId, organizationId, provider: 'PAYSTACK', status: 'EXPIRED' });
+    await creditDb.collection('organizationcontracts').insertOne({ _id: contractId, organizationId, status: 'SIGNED' });
+    await creditDb.collection('subscriptioninvoices').insertOne({ _id: invoiceId, organizationId, subscriptionId, contractId,
+      invoiceNumber: 'browser-credit', currency: 'KES', provider: 'PAYSTACK', providerInvoiceId: 'browser-credit',
+      status: 'PAID', paidAt: at, totalMinor: 77777, amountPaid: 777.77 });
+    await creditDb.collection('billingevents').insertOne({ _id: billingEventId, organizationId, provider: 'PAYSTACK', type: 'INVOICE_PAID',
+      eventId: 'browser-credit', status: 'PROCESSED', externalReference: 'browser-credit', processedAt: at,
+      payload: { invoiceId: String(invoiceId), contractId: String(contractId), currency: 'KES', totalMinor: 77777 } });
+    await creditDb.collection('salestrackinglinks').insertOne({ _id: winningLinkId, campaignId, leadId, agent: 'SALES_OUTREACH', tokenHash: String(oid()) });
+    const cohort = { organizationId, status: 'ATTRIBUTED', reason: 'CONSENTED_REFERRAL_AND_VERIFIED_OWNER', observedAt: at,
+      leadId, journeyId: oid(), firstCampaignId: campaignId, lastCampaignId: campaignId, referralCampaignId: campaignId,
+      winningLinkId, evidenceLinkIds: [winningLinkId], creditAgent: 'SALES_OUTREACH', creditTeam: 'east-region' };
+    await creditDb.collection('salesattributions').insertMany([
+      { ...cohort, milestone: 'REGISTERED' },
+      { ...cohort, milestone: 'PAYMENT_VERIFIED', sourceOccurredAt: at, invoiceId, billingEventId, subscriptionId, contractId },
+    ]);
+  } finally { await creditDb.close(); }
+  await page.getByLabel('From (Nairobi)', { exact: true }).fill('2025-01-01');
+  await page.getByLabel('Through (Nairobi)', { exact: true }).fill('2025-01-31');
+  await page.getByRole('button', { name: 'Apply period', exact: true }).click();
+  await allocation.getByText('east-region · 1 payment', { exact: true }).waitFor();
+  await allocation.getByText('KES 10,000.01', { exact: true }).waitFor();
+  await allocation.getByText('KES 10,777.78', { exact: true }).waitFor();
   const claims = page.getByRole('region', { name: 'Conversion evidence', exact: true });
   const orgFilter = claims.getByLabel('Organization ID (optional)');
   await orgFilter.fill(String(new mongoose.Types.ObjectId()));
@@ -425,6 +462,16 @@ try {
     }
   }
   await page.getByRole('button', { name: 'Campaigns', exact: true }).click();
+  // The isolated acquisition receipt has no movement ledger. Remove only this
+  // fixture before testing the complete-history prerequisite for agent review.
+  const cleanupCredit = await mongoose.createConnection(mongo.getUri('sales-browser-test')).asPromise();
+  try {
+    for (const name of ['salesattributions', 'subscriptioninvoices', 'billingevents', 'organizationcontracts', 'organizationsubscriptions']) {
+      await cleanupCredit.collection(name).deleteMany({ organizationId: creditOrg });
+    }
+    await cleanupCredit.collection('salestrackinglinks').deleteOne({ _id: creditLink });
+    await cleanupCredit.collection('organizations').deleteOne({ _id: creditOrg });
+  } finally { await cleanupCredit.close(); }
   // Real queue, leased worker and exact-evidence approval, with a private controlled model.
   const revenuePrepared = await revenueFixture(api.child, 'PCC_TEST_REVENUE_PREPARE');
   await page.getByRole('button', { name: 'AI Agents', exact: true }).click();

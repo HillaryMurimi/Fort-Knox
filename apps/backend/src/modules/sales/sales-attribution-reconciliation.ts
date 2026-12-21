@@ -11,6 +11,7 @@ function sameCohort(
   registration: ClaimEvidence["registrations"][number],
 ) {
   const fields = [
+    "winningLinkId",
     "leadId",
     "journeyId",
     "firstCampaignId",
@@ -21,6 +22,8 @@ function sameCohort(
   const frozen = registration.evidenceLinkIds ?? [];
   return (
     claim.status === registration.status &&
+    claim.creditAgent === registration.creditAgent &&
+    claim.creditTeam === registration.creditTeam &&
     !!registration.reason &&
     claim.reason === registration.reason &&
     atOrBefore(registration.observedAt, claim.observedAt) &&
@@ -35,7 +38,11 @@ function sameCohort(
     links.every((id, index) => sameId(id, frozen[index])) &&
     (registration.status === "ATTRIBUTED"
       ? frozen.length > 0 &&
-        fields.every((key) => registration[key] instanceof Types.ObjectId) &&
+        fields.every(
+          (key) =>
+            key === "winningLinkId" ||
+            registration[key] instanceof Types.ObjectId,
+        ) &&
         sameId(registration.referralCampaignId, registration.lastCampaignId)
       : registration.status === "UNATTRIBUTED" &&
         !registration.referralCampaignId &&
@@ -52,7 +59,6 @@ export function reconcileAttribution(claim: ClaimEvidence, now: Date) {
   const registration = claim.registrations[0];
   const invoice = claim.invoices[0];
   const proof = claim.proofs[0];
-  const movement = claim.activations[0];
   if (!registration) issues.push("REGISTRATION_MISSING");
   else if (!sameCohort(claim, registration)) issues.push("COHORT_CONFLICT");
   if (!atOrBefore(claim.observedAt, now))
@@ -108,6 +114,7 @@ export function reconcileAttribution(claim: ClaimEvidence, now: Date) {
     issues.push("PROCESSING_TIME_UNCONFIRMED");
 
   if (claim.milestone !== "PAYMENT_VERIFIED") {
+    const movement = claim.activations[0];
     const snapshot = invoice?.commercialSnapshot;
     if (
       !movement ||

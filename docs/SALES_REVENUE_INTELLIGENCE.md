@@ -73,3 +73,11 @@ registration and retained commercial sources before investigating attribution
 gaps. Page counts are independent of financial totals. The review does not
 affect target attainment, MRR, retention, agent triggers or campaign assignment.
 See [the evidence contract](M4_COMMERCIAL_EVIDENCE.md#historical-claim-review-2026-12-21).
+
+## Exclusive acquisition cash (2026-12-21)
+
+This supersedes the prior restriction on agent and team collected-cash
+actuals only. A reconciled payment with a frozen winning invitation can now
+contribute to one agent and optionally its approved team. Both are views
+of one credit. The remainder stays explicit. Missing evidence never awards
+historical credit. See [eligibility and reporting rules](M4_COMMERCIAL_EVIDENCE.md#exclusive-acquisition-cash-2026-12-21).

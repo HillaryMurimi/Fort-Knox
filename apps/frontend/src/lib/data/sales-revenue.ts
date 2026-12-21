@@ -30,6 +30,12 @@ export interface RevenueOverview {
   currency: Currency;
   range: { from: string; to: string; timeZone: string };
   cash: Total;
+  allocation: {
+    assigned: Total;
+    unassigned: Total;
+    other: Total;
+    credits: (Total & { agent: string; team: string | null })[];
+  } | null;
   currentMRR: Total;
   currentARR: Total;
   dailyCash: { day: string; amountMinor: string; count: number }[];

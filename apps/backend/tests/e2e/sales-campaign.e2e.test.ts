@@ -4,6 +4,7 @@ import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import { createApp } from '../../src/app.js';
 import { SalesCampaignService as service, campaignPayload, trackingDigest } from '../../src/modules/sales/sales-campaign.service.js';
+import { SalesRevenueRepository } from '../../src/modules/sales/sales-revenue.repository.js';
 import { SalesAttributionService } from '../../src/modules/sales/sales-attribution.service.js';
 import { AcquisitionService } from '../../src/modules/sales/acquisition.service.js';
 import { payloadHash } from '../../src/modules/sales/sales-agent.service.js';
@@ -45,8 +46,8 @@ describe.skipIf(!process.env.RUN_E2E)('Governed sales campaigns and consented re
     leadId = (await SalesLead.create({ reference: 'CAMPAIGN-LEAD', name: 'Intended Owner', email: 'owner@example.test', properties: 2, units: '40', challenge: 'Needs migration assistance', source: 'Manual', consent: 'UNKNOWN' }))._id;
     for (const key of ['SALES_CAMPAIGNS', 'SALES_TRACKING', 'SALES_ATTRIBUTION']) await PlatformSwitch.create({ key, kind: 'FEATURE', name: key, description: 'Isolated test policy', enabled: true, mode: 'ON' });
   });
-  async function active() {
-    let c = await service.create(admin, input());
+  async function active(revenueTeam?: string) {
+    let c = await service.create(admin, { ...input(), revenueTeam });
     c = await service.command(admin, String(c._id), { revision: c.revision, action: 'SUBMIT', reason: 'Review complete campaign limits' });
     c = await service.command(admin, String(c._id), { revision: c.revision, action: 'APPROVE', payloadHash: c.payloadHash, reason: 'Approve the exact reviewed campaign' });
     return service.command(admin, String(c._id), { revision: c.revision, action: 'ACTIVATE', reason: 'Begin approved campaign schedule' });
@@ -70,6 +71,15 @@ describe.skipIf(!process.env.RUN_E2E)('Governed sales campaigns and consented re
     await SalesCampaign.updateOne({ _id: c._id }, { $set: { dailySendLimit: 999 } });
     await expect(service.command(admin, String(c._id), { action: 'APPROVE', revision: 1, payloadHash: pending.payloadHash, reason: 'Tampered payload cannot be approved' })).rejects.toMatchObject({ code: 'CAMPAIGN_CHANGED' });
     await expect(service.command(admin, String(c._id), { action: 'CANCEL', revision: 0, reason: 'Stale revision cannot overwrite review' })).rejects.toMatchObject({ code: 'CAMPAIGN_CHANGED' });
+  });
+  it('binds optional team credit to approval and allows clearing a draft team', async () => {
+    await expect(service.create(admin, { ...input(), revenueTeam: 'Bad team' })).rejects.toThrow();
+    const draft = await service.create(admin, { ...input(), revenueTeam: 'east' });
+    const edited = await service.update(admin, String(draft._id), { revision: 0, campaign: input() });
+    expect(edited.revenueTeam).toBeUndefined();
+    const pending = await service.command(admin, String(draft._id), { action: 'SUBMIT', revision: edited.revision, reason: 'Submit for approval after clearing team' });
+    await SalesCampaign.updateOne({ _id: draft._id }, { $set: { revenueTeam: 'other' } });
+    await expect(service.command(admin, String(draft._id), { action: 'APPROVE', revision: pending.revision, payloadHash: pending.payloadHash, reason: 'Reject a changed team assignment' })).rejects.toMatchObject({ code: 'CAMPAIGN_CHANGED' });
   });
   it('resolves without tracking, requires explicit consent, hashes secrets and bounds repeated touches', async () => {
     const c = await active(), l = await link(c._id), opaque = l.href.split('/').at(-1)!;
@@ -109,7 +119,7 @@ describe.skipIf(!process.env.RUN_E2E)('Governed sales campaigns and consented re
   });
   it('attributes first and last campaign touches only to verified linked registration and deduplicates replay', async () => {
     const first = await active(), l1 = await link(first._id), v1 = await service.visit({ token: l1.href.split('/').at(-1), consent: true });
-    const last = await active(), l2 = await link(last._id);
+    const last = await active('north'), l2 = await link(last._id);
     const v2 = await service.visit({ token: l2.href.split('/').at(-1), consent: true, journeyToken: v1.journeyToken });
     const sameMillisecond = new Date();
     await AcquisitionJourney.updateOne({}, { $set: { 'salesTouches.0.at': sameMillisecond, 'salesTouches.0.lastAt': sameMillisecond, 'salesTouches.1.at': sameMillisecond, 'salesTouches.1.lastAt': sameMillisecond } });
@@ -120,7 +130,7 @@ describe.skipIf(!process.env.RUN_E2E)('Governed sales campaigns and consented re
     await SalesAttributionService.project(org._id); expect(await SalesAttribution.countDocuments()).toBe(0);
     await User.updateOne({ _id: owner._id }, { $set: { emailVerifiedAt: new Date() } });
     await SalesAttributionService.project(org._id); await SalesAttributionService.project(org._id);
-    expect(await SalesAttribution.findOne({ organizationId: org._id }).lean()).toMatchObject({ milestone: 'REGISTERED', status: 'ATTRIBUTED', firstCampaignId: first._id, lastCampaignId: last._id, referralCampaignId: last._id });
+    expect(await SalesAttribution.findOne({ organizationId: org._id }).lean()).toMatchObject({ milestone: 'REGISTERED', status: 'ATTRIBUTED', firstCampaignId: first._id, lastCampaignId: last._id, referralCampaignId: last._id, creditTeam: 'north', creditAgent: 'SALES_OUTREACH', winningLinkId: new Types.ObjectId(l2.id) });
     expect(await SalesAttribution.countDocuments()).toBe(1);
     expect(await SalesAttribution.countDocuments({ milestone: 'PAYMENT_VERIFIED' })).toBe(0);
   });
@@ -153,7 +163,7 @@ describe.skipIf(!process.env.RUN_E2E)('Governed sales campaigns and consented re
     const c = await active(), l = await link(c._id), v = await service.visit({ token: l.href.split('/').at(-1), consent: true });
     const { org } = await register(v.journeyToken!);
     const plan = await SubscriptionPlan.create({ key: 'CONTROL', name: 'Control', currency: 'KES', amount: 10000, billingInterval: 'MONTH', active: true });
-    const sub = await OrganizationSubscription.create({ organizationId: org._id, planId: plan._id, status: 'ACTIVE', currentPeriodStart: new Date(), currentPeriodEnd: new Date(Date.now() + 86400000), createdBy: admin.userId, updatedBy: admin.userId });
+    const sub = await OrganizationSubscription.create({ provider: 'PAYSTACK', organizationId: org._id, planId: plan._id, status: 'ACTIVE', currentPeriodStart: new Date(), currentPeriodEnd: new Date(Date.now() + 86400000), createdBy: admin.userId, updatedBy: admin.userId });
     const contract = await OrganizationContract.create({ organizationId: org._id, generation: 1, templateVersionId: new Types.ObjectId(), templateId: 'controlled-test', templateVersion: 1, templateHash: 'h', templateName: 'Test agreement', body: 'Controlled signed agreement evidence', sha256: 'h', snapshot: {}, status: 'SIGNED', documentId: new Types.ObjectId(), createdBy: admin.userId });
     const invoice = await SubscriptionInvoice.create({ organizationId: org._id, subscriptionId: sub._id, contractId: contract._id, invoiceNumber: 'CONTROLLED-1', periodStart: new Date(), periodEnd: new Date(Date.now() + 86400000), subtotal: 10000, total: 10000, totalMinor: 1000000, amountPaid: 10000, currency: 'KES', dueDate: new Date(), paidAt: new Date(), status: 'PAID', provider: 'PAYSTACK', providerInvoiceId: 'isolated-verified-provider-record', createdBy: admin.userId, updatedBy: admin.userId });
     await Organization.updateOne({ _id: org._id }, { $set: { 'onboarding.state': 'ACTIVE', 'onboarding.invoiceId': invoice._id, 'onboarding.contractId': contract._id, 'onboarding.paymentVerifiedAt': new Date() } });
@@ -161,13 +171,15 @@ describe.skipIf(!process.env.RUN_E2E)('Governed sales campaigns and consented re
     await SalesAttributionService.project(org._id);
     expect(await SalesAttribution.countDocuments({ organizationId: org._id, milestone: 'PAYMENT_VERIFIED' })).toBe(0);
     expect(await SalesCustomerEvidenceRepository.monitor(org._id)).toMatchObject({ verifiedPayment: false, paymentEvidenceStatus: 'INCOMPLETE' });
-    const proof = await BillingEvent.create({ eventId: 'campaign-controlled-payment', organizationId: org._id, provider: 'PAYSTACK', externalReference: invoice.providerInvoiceId, type: 'INVOICE_PAID', status: 'PROCESSED', processedAt: new Date() });
+    const proof = await BillingEvent.create({ eventId: 'campaign-controlled-payment', payload: { invoiceId: String(invoice._id), contractId: String(contract._id), totalMinor: invoice.totalMinor, currency: invoice.currency }, organizationId: org._id, provider: 'PAYSTACK', externalReference: invoice.providerInvoiceId, type: 'INVOICE_PAID', status: 'PROCESSED', processedAt: new Date() });
     const before = await SubscriptionInvoice.findById(invoice._id).lean();
     await SalesAttributionService.project(org._id); await SalesAttributionService.project(org._id);
     expect(await SalesAttribution.countDocuments({ organizationId: org._id, milestone: 'PAYMENT_VERIFIED' })).toBe(1);
     expect(await SalesAttribution.findOne({ organizationId: org._id, milestone: 'PAYMENT_VERIFIED' }).lean()).toMatchObject({ invoiceId: invoice._id, contractId: contract._id, subscriptionId: sub._id, billingEventId: proof._id, sourceOccurredAt: invoice.paidAt });
     expect(await SalesAttribution.countDocuments({ organizationId: org._id, milestone: 'SUBSCRIPTION_ACTIVATED' })).toBe(1);
     expect(await SubscriptionInvoice.findById(invoice._id).lean()).toEqual(before);
+    const revenue = await SalesRevenueRepository.financials(new Date(0), new Date(Date.now() + 1), 'KES', new Date());
+    expect(revenue.allocation?.credits).toEqual([{ agent: 'SALES_OUTREACH', team: null, count: 1, amountMinor: '1000000' }]);
     // Historical conversion stays recorded, but expired current access is never
     // represented as active or a newly completed onboarding milestone.
     await OrganizationSubscription.updateOne({ _id: sub._id }, { $set: { currentPeriodEnd: new Date(Date.now() - 1) } });

@@ -20,7 +20,7 @@ import { SubscriptionInvoice } from "../../src/database/models/SubscriptionInvoi
 import { BillingEvent } from "../../src/database/models/BillingEvent.js";
 import { SalesRevenueTarget } from "../../src/database/models/SalesRevenueTarget.js";
 import { SubscriptionMovement } from "../../src/database/models/SubscriptionMovement.js";
-import { SalesAttribution } from "../../src/database/models/SalesCampaign.js";
+import { SalesAttribution, SalesTrackingLink } from "../../src/database/models/SalesCampaign.js";
 import { PlatformSwitch } from "../../src/database/models/PlatformSwitch.js";
 import { AuditLog } from "../../src/database/models/AuditLog.js";
 import { AuditService } from "../../src/modules/audit/audit.service.js";
@@ -183,10 +183,74 @@ describe.skipIf(!process.env.RUN_E2E)(
         });
       return { organizationId, subscriptionId, invoiceId };
     }
+    async function credit(team: string, currency = "KES") {
+      const payment = await attributedPayment(currency);
+      const { claim } = payment;
+      const winningLinkId = claim.evidenceLinkIds[0];
+      if (!winningLinkId) throw new Error("Missing referral fixture");
+      await SalesTrackingLink.collection.insertOne({
+        _id: winningLinkId, campaignId: claim.referralCampaignId, leadId: claim.leadId,
+        agent: "SALES_OUTREACH", tokenHash: randomUUID(),
+      });
+      await SalesAttribution.collection.updateMany({ organizationId: claim.organizationId }, {
+        $set: { winningLinkId, creditAgent: "SALES_OUTREACH", creditTeam: team },
+      });
+      return payment;
+    }
+
+    it("conserves cash across currencies, campaign filters, replay and exclusive team and agent targets", async () => {
+      const first = await credit("east");
+      await credit("west");
+      await credit("east", "USD");
+      await receipt({ organizationId: first.source.organizationId, subscriptionId: first.source.subscriptionId });
+      await receipt({ demo: true });
+      await receipt({ paid: false });
+      const kes = await repository.financials(from, to, "KES", now);
+      expect(kes.cash).toEqual({ amountMinor: "9000002", count: 3 });
+      expect(kes.allocation).toMatchObject({
+        assigned: { amountMinor: "6000002", count: 2 },
+        unassigned: { amountMinor: "3000000", count: 1 },
+        credits: [
+          { agent: "SALES_OUTREACH", team: "east", amountMinor: "3000001", count: 1 },
+          { agent: "SALES_OUTREACH", team: "west", amountMinor: "3000001", count: 1 },
+        ],
+      });
+      expect((await repository.financials(from, to, "KES", now)).allocation).toEqual(kes.allocation);
+      const usd = await repository.financials(from, to, "USD", now);
+      expect(usd.allocation?.assigned).toEqual(usd.cash);
+      expect(usd.cash).toEqual({ amountMinor: "3000001", count: 1 });
+      const selected = await repository.financials(from, to, "KES", now, String(first.claim.referralCampaignId));
+      expect(selected.allocation?.assigned).toEqual(usd.cash);
+      expect(selected.allocation?.unassigned).toEqual({ count: 1, amountMinor: "3000000" });
+      for (const [scope, scopeId, actual] of [["AGENT", "SALES_OUTREACH", "6000002"], ["TEAM", "east", "3000001"], ["TEAM", "missing", null]]) {
+        const target = await service.create(admin, { commandId: randomUUID(), policy: { ...policy, scope, scopeId }, reason });
+        expect((await service.view(admin, target.id)).actualMinor).toBe(actual);
+      }
+      const result = await request(app).get(base).query({ from: "2026-11-01", to: "2026-11-30", currency: "KES" }).auth(token, { type: "bearer" });
+      expect(result.status).toBe(200);
+      expect(result.body.data.allocation).toEqual({
+        ...kes.allocation, other: { count: 0, amountMinor: "0" },
+      });
+      expect(result.text).not.toContain(String(first.claim.leadId));
+    });
+
+    it.each(["foreign-link", "drift", "failed-settlement", "missing-link", "legacy"])(
+      "leaves %s credit unassigned without reducing gross cash", async defect => {
+        const { claim, payment, proof } = await credit("east");
+        if (defect === "foreign-link") await SalesTrackingLink.updateOne({ _id: claim.evidenceLinkIds[0] }, { $set: { leadId: new Types.ObjectId() } });
+        if (defect === "drift") await SalesAttribution.collection.updateOne({ _id: payment._id }, { $set: { creditTeam: "west" } });
+        if (defect === "failed-settlement") await BillingEvent.updateOne({ _id: proof._id }, { $set: { "payload.currency": "USD" } });
+        if (defect === "missing-link") await SalesTrackingLink.deleteMany({});
+        if (defect === "legacy") await SalesAttribution.collection.updateMany({}, { $unset: { winningLinkId: 1 } });
+        const result = await repository.financials(from, to, "KES", now);
+        expect(result.cash.count).toBe(1);
+        expect(result.allocation).toEqual({ assigned: { amountMinor: "0", count: 0 }, unassigned: result.cash, credits: [] });
+      },
+    );
     const reviewPath = base + "/attribution-reconciliation";
     const review = () => request(app).get(reviewPath).auth(token, { type: "bearer" });
-    async function attributedPayment() {
-      const source = await receipt({ minor: 3000001 });
+    async function attributedPayment(currency = "KES") {
+      const source = await receipt({ minor: 3000001, currency });
       const invoice = await SubscriptionInvoice.findById(source.invoiceId).lean().orFail();
       const proof = await BillingEvent.findOneAndUpdate({ organizationId: source.organizationId }, {
         $set: { processedAt: invoice.paidAt, payload: {

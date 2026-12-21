@@ -4,6 +4,30 @@ import {
   targetPerformance,
   targetPeriod,
 } from "../../src/modules/sales/sales-revenue.calculations.js";
+import { allocateCash, allocationSummary, attributedActual, type Candidate } from "../../src/modules/sales/sales-cash-allocation.js";
+
+describe("Exclusive acquisition cash", () => {
+  it("preserves exact totals beyond the visible rows and safe integer range", () => {
+    const credits = Array.from({ length: 22 }, (_, i) => ({
+      agent: "SALES_OUTREACH", team: "team-" + i, amountMinor: "9007199254740991", count: 1,
+    }));
+    const allocation = {
+      credits, assigned: { count: 22, amountMinor: String(22n * 9007199254740991n) },
+      unassigned: { count: 0, amountMinor: "0" },
+    };
+    expect(allocationSummary(allocation)?.credits).toHaveLength(20);
+    expect(allocationSummary(allocation)?.other).toEqual({ count: 2, amountMinor: "18014398509481982" });
+    expect(attributedActual(allocation, "TEAM", "team-21")).toBe("9007199254740991");
+    expect(attributedActual(allocation, "AGENT", "SALES_OUTREACH")).toBe(allocation.assigned.amountMinor);
+  });
+  it("withholds partial allocation and target actuals when the evidence limit is exceeded", () => {
+    const result = allocateCash(new Array<Candidate>(1001), { amountMinor: "1", count: 1001 }, new Date());
+    expect(result).toBeNull();
+    expect(allocationSummary(result)).toBeNull();
+    expect(attributedActual(result, "TEAM", "east")).toBeNull();
+  });
+});
+
 const base = {
   name: "Controlled revenue target",
   metric: "COLLECTED_CASH",

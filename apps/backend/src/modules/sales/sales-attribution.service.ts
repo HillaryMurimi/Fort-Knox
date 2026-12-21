@@ -37,7 +37,7 @@ export class SalesAttributionService {
       if (journey?.salesTrackingConsentAt && !linkedIdentity) return { status: 'PENDING_IDENTITY_REVIEW' };
       const lineage = lead ? [lead._id, ...lead.mergedLeadIds].map(String) : [];
       let reason = !journey?.salesTrackingConsentAt ? 'NO_CONSENTED_REFERRAL' : !lead ? 'REFERRAL_CONTACT_MISMATCH' : 'NO_ELIGIBLE_TOUCH';
-      const eligible: Array<{ id: Types.ObjectId; campaignId: Types.ObjectId; firstAt: Date; lastAt: Date; position: number }> = [];
+      const eligible: Array<{ id: Types.ObjectId; campaignId: Types.ObjectId; agent?: string; team?: string; firstAt: Date; lastAt: Date; position: number }> = [];
       if (journey?.salesTrackingConsentAt && lead && journey.salesLeadId && lineage.includes(String(journey.salesLeadId))) {
         // Referrals are evidence of a link visit, never proof that the intended customer registered.
         const source = await SalesLead.findOne({ _id: journey.salesLeadId, email: owner.email.toLowerCase() }).select('_id').lean();
@@ -56,7 +56,7 @@ export class SalesAttributionService {
             if (!link || link.intendedEmailHash !== trackingDigest('email:' + owner.email.toLowerCase()) || link.createdAt > touch.at || lastAt < touch.at || lastAt > org.createdAt || link.expiresAt < lastAt || (link.revokedAt && link.revokedAt <= lastAt)) continue;
             const campaign = campaignMap.get(String(link.campaignId));
             if (!campaign || !campaign.approvedHash || payloadHash(campaignPayload(campaign)) !== campaign.approvedHash || org.createdAt.getTime() - lastAt.getTime() > campaign.attributionDays * 86400000) continue;
-            if (contactIds.has(String(link.leadId))) eligible.push({ id: link._id, campaignId: campaign._id, firstAt: org.createdAt.getTime() - touch.at.getTime() <= campaign.attributionDays * 86400000 ? touch.at : lastAt, lastAt, position });
+            if (contactIds.has(String(link.leadId))) eligible.push({ id: link._id, ...(campaign.agent === link.agent ? { agent: link.agent, team: campaign.revenueTeam ?? undefined } : {}), campaignId: campaign._id, firstAt: org.createdAt.getTime() - touch.at.getTime() <= campaign.attributionDays * 86400000 ? touch.at : lastAt, lastAt, position });
           }
         }
       } else if (journey?.salesLeadId && lead) reason = 'REFERRAL_CONTACT_MISMATCH';
@@ -65,6 +65,7 @@ export class SalesAttributionService {
         status: last ? 'ATTRIBUTED' : 'UNATTRIBUTED', reason: last ? 'CONSENTED_REFERRAL_AND_VERIFIED_OWNER' : reason,
         ...(lead ? { leadId: lead._id } : {}), ...(journey ? { journeyId: journey._id } : {}),
         ...(first && last ? { firstCampaignId: first.campaignId, lastCampaignId: last.campaignId, referralCampaignId: last.campaignId } : {}),
+        ...(last?.agent ? { winningLinkId: last.id, creditAgent: last.agent, creditTeam: last.team } : {}),
         evidenceLinkIds: eligible.map(t => t.id), observedAt: new Date(), sourceOccurredAt: org.createdAt,
       } }, { upsert: true });
       registration = await SalesAttribution.findOne({ organizationId, milestone: 'REGISTERED' }).lean();
@@ -75,6 +76,7 @@ export class SalesAttributionService {
     for (const milestone of milestones.filter(m => m !== 'REGISTERED')) await SalesAttribution.updateOne({ organizationId, milestone }, { $setOnInsert: {
       status: registration.status, reason: registration.reason, leadId: registration.leadId, journeyId: registration.journeyId,
       firstCampaignId: registration.firstCampaignId, lastCampaignId: registration.lastCampaignId, referralCampaignId: registration.referralCampaignId,
+      winningLinkId: registration.winningLinkId, creditAgent: registration.creditAgent, creditTeam: registration.creditTeam,
       evidenceLinkIds: registration.evidenceLinkIds, observedAt: new Date(),
       ...(proof && milestone !== 'CHECKOUT_STARTED' ? { invoiceId: proof.invoiceId, contractId: proof.contractId, subscriptionId: proof.subscriptionId, billingEventId: proof.billingEventId, ...(milestone === 'PAYMENT_VERIFIED' ? { sourceOccurredAt: proof.verifiedAt } : {}) } : {}),
     } }, { upsert: true });

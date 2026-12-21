@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   SalesRevenue,
+  CashAllocation,
   RevenueTargetResult,
 } from "@/components/sales/sales-revenue";
 import { SalesRevenueTargetForm } from "@/components/sales/sales-revenue-target-form";
@@ -117,6 +118,23 @@ describe("Revenue UI and exact financial presentation", () => {
     expect(html).toContain("SALES_ANALYTICS is disabled");
     expect(html).toContain("Retry revenue");
     expect(html).not.toContain("KES 0.00");
+  });
+  it("displays a single shared credit, the remaining cash and unavailable evidence distinctly", () => {
+    const cash = { amountMinor: "9007199254740992", count: 2 };
+    const assigned = { amountMinor: "9007199254740991", count: 1 };
+    const html = renderToStaticMarkup(<CashAllocation data={{
+      currency: "KES", cash, allocation: {
+        assigned, unassigned: { amountMinor: "1", count: 1 }, other: { amountMinor: "0", count: 0 },
+        credits: [{ agent: "SALES_OUTREACH", team: "east-region", ...assigned }],
+      },
+    }} />);
+    expect(html).toContain("KES 90,071,992,547,409.92");
+    expect(html).toContain("KES 0.01");
+    expect(html.match(/east-region/g)).toHaveLength(1);
+    expect(html.match(/SALES OUTREACH/g)).toHaveLength(1);
+    const missing = renderToStaticMarkup(<CashAllocation data={{ currency: "KES", cash, allocation: null }} />);
+    expect(missing).toContain("Allocation unavailable");
+    expect(missing).not.toContain("KES 0.00");
   });
   it("keeps attribution review opt-in and out of preview or delegated sessions", async () => {
     expect(renderToStaticMarkup(<AttributionReconciliation />)).toContain("Review claims");

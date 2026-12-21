@@ -64,3 +64,10 @@ claims inside Revenue. Historical completion remains unconfirmed where the
 original unit inventory was never recorded. Next, define exclusive agent and
 team allocations that preserve company totals per currency, then verify cohort
 baselines and retention conservation. See [the delivery report](completion-reports/2026-12-21-attribution-reconciliation.md).
+
+## M4 exclusive acquisition cash (2026-12-21)
+
+The third M4 increment adds exclusive acquisition cash for agent and team
+targets with an explicit unallocated remainder. [Allocation rules](M4_COMMERCIAL_EVIDENCE.md#exclusive-acquisition-cash-2026-12-21)
+leave recurring revenue outside the assignment. Next, verify cohort baselines,
+customer counts and revenue retention conservation across complete histories.

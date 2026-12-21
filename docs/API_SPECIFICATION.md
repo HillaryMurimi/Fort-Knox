@@ -746,3 +746,15 @@ observedAt, status (MATCHED or REVIEW_REQUIRED), issues, and nullable scoped
 invoiceId and billingEventId. No provider payload, identity data or campaign
 link tokens are returned. Each read records `sales.revenue.attribution.reviewed`.
 See [historical claim rules](M4_COMMERCIAL_EVIDENCE.md#historical-claim-review-2026-12-21).
+
+## M4 exclusive acquisition cash (2026-12-21)
+
+Campaign create and draft replacement accept optional `revenueTeam` matching
+`^[a-z][a-z0-9_-]{0,47}$`. Its presence binds it to the campaign approval.
+GET `/api/v1/sales/success/revenue` adds nullable `allocation` containing
+`assigned`, `unassigned`, `credits` and `other`. Each total has count and
+amountMinor as an integer count and a decimal string respectively. Up to 20
+credits include agent and nullable team. Other totals the remaining assigned
+rows. Agent and team COLLECTED_CASH target details now return the exact
+matching amount or null when unsupported or missing. Existing administrator,
+step-up and switch checks still apply. See [rules](M4_COMMERCIAL_EVIDENCE.md#exclusive-acquisition-cash-2026-12-21).

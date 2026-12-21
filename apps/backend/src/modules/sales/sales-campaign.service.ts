@@ -21,6 +21,7 @@ type Campaign = SalesCampaignRecord;
 // Fixed key order binds review to every behavior-affecting campaign field, independent of Mongo property order.
 export function campaignPayload(c: Campaign) {
   return { ownerId: String(c.ownerId), name: c.name, description: c.description, audience: c.audience, market: c.market,
+    ...(c.revenueTeam != null ? { revenueTeam: c.revenueTeam } : {}),
     channel: c.channel, agent: c.agent, startsAt: c.startsAt.toISOString(), endsAt: c.endsAt.toISOString(),
     messaging: c.messaging, selectionCriteria: c.selectionCriteria, dailySendLimit: c.dailySendLimit,
     perContactLimit: c.perContactLimit, followUpDays: [...c.followUpDays], budgetMicroUsd: c.budgetMicroUsd, attributionDays: c.attributionDays,
@@ -91,7 +92,7 @@ export class SalesCampaignService {
     AuthorizationService.assertPlatformAdmin(auth); objectId.parse(id); await assertSwitchEnabled('SALES_CAMPAIGNS');
     const input = campaignUpdateSchema.parse(raw);
     return salesTransaction(async session => {
-      const record = await SalesCampaign.findOneAndUpdate({ _id: id, status: 'DRAFT', revision: input.revision }, { $set: input.campaign, $inc: { revision: 1 }, $unset: { payloadHash: 1, approvedHash: 1, approvedAt: 1, reviewedBy: 1 } }, { session, returnDocument: 'after', runValidators: true });
+      const record = await SalesCampaign.findOneAndUpdate({ _id: id, status: 'DRAFT', revision: input.revision }, { $set: input.campaign, $inc: { revision: 1 }, $unset: { ...(!input.campaign.revenueTeam ? { revenueTeam: 1 } : {}), payloadHash: 1, approvedHash: 1, approvedAt: 1, reviewedBy: 1 } }, { session, returnDocument: 'after', runValidators: true });
       if (!record) throw new AppError(409, 'CAMPAIGN_CHANGED', 'Only the current draft revision may be edited');
       await AuditService.record({ actorUserId: auth.userId, action: 'sales.campaign.updated', resourceType: 'SalesCampaign', resourceId: record._id, metadata: { revision: record.revision } }, session);
       return record.toObject();

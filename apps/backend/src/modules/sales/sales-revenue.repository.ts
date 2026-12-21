@@ -8,11 +8,13 @@ import { PropertyOnboardingRequest } from '../../database/models/PropertyOnboard
 import { invoicePipeline, organizationPipeline } from '../platform-control/platform-business.repository.js';
 import { businessQuery } from '../platform-control/platform-business.schemas.js';
 
+import { allocateCash, allocationStages, type Candidate } from './sales-cash-allocation.js';
+
 const query = businessQuery.parse({ dataset: 'LIVE', plan: 'ALL' });
 const integerMinor = (path: string) => ({ $cond: [{ $isNumber: path }, { $and: [{ $gte: [path, 0] }, { $lte: [path, Number.MAX_SAFE_INTEGER] }, { $eq: [{ $mod: [path, 1] }, 0] }] }, false] });
 type Total = { amountMinor: string; count: number };
 type Counts = { _id: string | null; count: number };
-type Finance = { cash: Total[]; currentMRR: Total[]; dailyCash: Array<{ day: string; amountMinor: string; count: number }>; campaigns: Array<{ campaignId: string | null; amountMinor: string; count: number }> };
+type Finance = { candidates: Candidate[]; cash: Total[]; currentMRR: Total[]; dailyCash: Array<{ day: string; amountMinor: string; count: number }>; campaigns: Array<{ campaignId: string | null; amountMinor: string; count: number }> };
 const totalStages: NonNullable<PipelineStage.Facet['$facet']>[string] = [{ $group: { _id: null, amount: { $sum: { $toDecimal: '$totalMinor' } }, count: { $sum: 1 } } }, { $project: { _id: 0, amountMinor: { $toString: '$amount' }, count: 1 } }];
 
 export const SalesRevenueRepository = {
@@ -30,6 +32,7 @@ export const SalesRevenueRepository = {
       { $set: { campaignId: { $ifNull: [{ $arrayElemAt: ['$attribution.referralCampaignId', 0] }, null] } } },
       ...(campaignId ? [{ $match: { campaignId: new Types.ObjectId(campaignId) } }] : []),
       { $facet: {
+        candidates: allocationStages(from, to, now),
         cash: [{ $match: { paidAt: { $gte: from, $lt: to } } }, ...totalStages],
         dailyCash: [{ $match: { paidAt: { $gte: from, $lt: to } } }, { $group: { _id: { $dateToString: { date: '$paidAt', format: '%Y-%m-%d', timezone: 'Africa/Nairobi' } }, amount: { $sum: { $toDecimal: '$totalMinor' } }, count: { $sum: 1 } } }, { $sort: { _id: 1 } }, { $project: { _id: 0, day: '$_id', amountMinor: { $toString: '$amount' }, count: 1 } }],
         campaigns: [{ $match: { paidAt: { $gte: from, $lt: to } } }, { $group: { _id: '$campaignId', amount: { $sum: { $toDecimal: '$totalMinor' } }, count: { $sum: 1 } } }, { $sort: { amount: -1, _id: 1 } }, { $limit: 20 }, { $project: { _id: 0, campaignId: { $toString: '$_id' }, amountMinor: { $toString: '$amount' }, count: 1 } }],
@@ -43,8 +46,9 @@ export const SalesRevenueRepository = {
         ],
       } },
     ];
-    const [result] = await SubscriptionInvoice.aggregate<Finance>(pipeline).option({ maxTimeMS: 15000 }).exec();
-    return { cash: result?.cash[0] ?? { amountMinor: '0', count: 0 }, currentMRR: result?.currentMRR[0] ?? { amountMinor: '0', count: 0 }, dailyCash: result?.dailyCash ?? [], campaigns: result?.campaigns ?? [] };
+    const [result] = await SubscriptionInvoice.aggregate<Finance>(pipeline).readConcern('snapshot').option({ maxTimeMS: 15000 }).exec();
+    const cash = result?.cash[0] ?? { amountMinor: '0', count: 0 };
+    return { cash, allocation: allocateCash(result?.candidates ?? [], cash, now), currentMRR: result?.currentMRR[0] ?? { amountMinor: '0', count: 0 }, dailyCash: result?.dailyCash ?? [], campaigns: result?.campaigns ?? [] };
   },
   async operations(from: Date, to: Date) {
     const window = { $gte: from, $lt: to };

@@ -6,6 +6,7 @@ import { Alert, Button } from "@/components/ui";
 import {
   revenueClient as client,
   revenueMoney as money,
+  type RevenueOverview,
   type RevenueTarget,
   type TargetDetail,
 } from "@/lib/data/sales-revenue";
@@ -16,6 +17,74 @@ const panel = "rounded-2xl border border-border bg-card p-5 sm:p-7";
 const input =
   "mt-1 w-full rounded-lg border border-border bg-background p-2 text-sm";
 const human = (text: string) => text.replaceAll("_", " ");
+export function CashAllocation({ data }: {
+  data: Pick<RevenueOverview, "allocation" | "cash" | "currency">;
+}) {
+  const { allocation, currency, cash } = data;
+  return (
+    <section className={panel} aria-labelledby="cash-credit-heading">
+      <h3 id="cash-credit-heading" className="text-lg font-medium">
+        Acquisition cash by agent and team
+      </h3>
+      {!allocation ? (
+        <p className="mt-2 text-sm text-muted-foreground">
+          Allocation unavailable for this period. Try a shorter date range or
+          review the payment evidence.
+        </p>
+      ) : (
+        <>
+          <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
+            Each verified acquisition payment counts once. The agent and team
+            share one entry. Renewals and payments without a matching invitation
+            stay unallocated.
+          </p>
+          <dl className="mt-5 grid gap-4 sm:grid-cols-3">
+            {([
+              ["Assigned", allocation.assigned],
+              ["Unallocated", allocation.unassigned],
+              ["Gross cash", cash],
+            ] as const).map(([label, value]) => (
+              <div key={label} className="min-w-0">
+                <dt className="text-xs text-muted-foreground">{label}</dt>
+                <dd className="break-words text-lg font-medium tabular-nums">
+                  {money(value.amountMinor, currency)}
+                </dd>
+                <dd className="text-xs text-muted-foreground">
+                  {value.count} {value.count === 1 ? "payment" : "payments"}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          {allocation.credits.length ? (
+            <ul className="mt-5 divide-y divide-border border-t border-border text-sm">
+              {allocation.credits.map((credit) => (
+                <li key={credit.agent + ":" + credit.team}
+                  className="flex flex-wrap items-center justify-between gap-2 py-3">
+                  <div className="min-w-0">
+                    <p className="font-medium">{human(credit.agent)}</p>
+                    <p className="break-all text-xs text-muted-foreground">
+                      {credit.team ?? "No team assigned"} · {credit.count} {credit.count === 1 ? "payment" : "payments"}
+                    </p>
+                  </div>
+                  <span className="break-words tabular-nums">{money(credit.amountMinor, currency)}</span>
+                </li>
+              ))}
+              {allocation.other.count > 0 && (
+                <li className="flex flex-wrap justify-between gap-2 py-3">
+                  <span>Other assignments · {allocation.other.count} payments</span>
+                  <span className="tabular-nums">{money(allocation.other.amountMinor, currency)}</span>
+                </li>
+              )}
+            </ul>
+          ) : (
+            <p className="mt-4 text-sm">No verified assignments in this period.</p>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 export function SalesRevenue() {
   const auth = useAuth(),
     cache = useQueryClient();
@@ -266,6 +335,7 @@ export function SalesRevenue() {
               )}
             </section>
           </div>
+          <CashAllocation data={data} />
           <details className={panel}>
             <summary className="cursor-pointer font-medium">
               Evidence quality &amp; unavailable metrics

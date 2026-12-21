@@ -230,9 +230,10 @@ export function SalesRevenueTargetForm({
         )}
       </div>
       <p className="text-xs text-muted-foreground">
-        Use the first day of a month, quarter or year. New MRR, recognized
-        revenue and agent/team monetary actuals remain unavailable until their
-        evidence sources exist.
+        Use the first day of a month, quarter or year. Agent and team targets
+        measure verified acquisition cash only. Enter the exact approved campaign
+        team code for a team target. Without matching evidence the result is
+        unavailable. New MRR and recognized revenue remain unavailable.
       </p>
       <label className="block text-sm">
         Optional forecast (administrator estimate)

@@ -1517,3 +1517,11 @@ Verified on remote main at 09:14 EAT, 21 December 2026. Implementation
 for backend, frontend and Coolify images. Next in M4, reconcile exclusive
 agent and team allocations to company totals per currency, then verify
 cohort baselines and retention conservation.
+
+## M4 exclusive acquisition cash (2026-12-21)
+
+Continued from `abd49263882f5584d7e19015a94ea97e3e8e3b1c`. Campaign review
+now includes an optional team code. Registration freezes the winning invitation.
+Revenue reuses historical reconciliation for acquisition cash, with a single
+agent/team assignment and an unallocated remainder. No backfill, live outreach
+or deployment. See the [delivery report](completion-reports/2026-12-21-exclusive-acquisition-cash.md).

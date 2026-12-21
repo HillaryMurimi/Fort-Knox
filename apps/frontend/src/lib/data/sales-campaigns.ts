@@ -1,5 +1,6 @@
 import { api } from '@/lib/api';
 export interface SalesCampaign {
+  revenueTeam?: string;
   _id: string; name: string; description: string; audience: string; market: string; channel: string; agent: string;
   startsAt: string; endsAt: string; messaging: string; selectionCriteria: string; dailySendLimit: number;
   perContactLimit: number; followUpDays: number[]; budgetMicroUsd: number; attributionDays: number;
