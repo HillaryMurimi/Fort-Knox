@@ -96,6 +96,22 @@ or critical findings. Nine moderate backend and seven moderate frontend
 entries remain in the minimatch lint dependency chain. Resolve them with
 compatible upstream tooling and verify again before rollout.
 
+## Hosted verification
+
+The fast-forward push of [`cd4e53c865ef0b513452436fb79eb4a8397b761c`](https://github.com/HillaryMurimi/Fort-Knox/commit/cd4e53c865ef0b513452436fb79eb4a8397b761c)
+was verified on remote main. [Quality 51359350436](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/51359350436)
+completed successfully at 17:50:32 Africa/Nairobi on 23 December 2026.
+All three jobs matched the exact implementation SHA.
+
+- [Backend](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/51359350436/job/158675215949) used Vitest 5.1.2 with 629 passes,
+  496 gated skips and all 503 separate E2E cases passing. The production
+  build and static release certification passed.
+- [Frontend](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/51359350436/job/158675215764) used Vitest 5.1.2 with 356 tests
+  and 66 status checks passing. The production build, 12 responsive cases,
+  administrator and sales browser journeys passed.
+- [Coolify images](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/51359350436/job/158675215163) passed the build and synthetic
+  smoke tests without deployment.
+
 ## Changed files
 
 Created `docs/completion-reports/2026-12-23-onboarding-agent-privacy.md`. No files were deleted.
