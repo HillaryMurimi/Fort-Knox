@@ -154,7 +154,7 @@ export function SalesAgentControl({ leadId }: { leadId?: string | undefined }) {
                       Task objective
                       <textarea
                         name="objective"
-                        aria-describedby={['REVENUE_SUPERVISOR', 'RETENTION_EXPERIENCE'].includes(a.key) ? `objective-policy-${a.key}` : undefined}
+                        aria-describedby={['REVENUE_SUPERVISOR', 'RETENTION_EXPERIENCE', 'ONBOARDING_SUCCESS'].includes(a.key) ? `objective-policy-${a.key}` : undefined}
                         required
                         minLength={5}
                         maxLength={2000}
@@ -162,6 +162,11 @@ export function SalesAgentControl({ leadId }: { leadId?: string | undefined }) {
                         className={field}
                       />
                     </label>
+                    {a.key === 'ONBOARDING_SUCCESS' && (
+                      <p id={`objective-policy-${a.key}`} className="text-xs text-muted-foreground">
+                        Choose a customer with a reviewed organization link. Your objective stays internal. The model receives setup progress and consent status. Queue a new task if the organization or assignee changes.
+                      </p>
+                    )}
                     {['REVENUE_SUPERVISOR', 'RETENTION_EXPERIENCE'].includes(a.key) && (
                       <p id={`objective-policy-${a.key}`} className="text-xs text-muted-foreground">
                         Your objective stays in the internal review record. The model receives a fixed task and verified financial evidence. Keep personal details out of this field.

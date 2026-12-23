@@ -55,7 +55,7 @@ export const salesAgentPaths = {
   "/sales/success/agent-runs": {
     get: op("List authorized execution metadata; 20 per page"),
     post: op(
-      "Queue idempotent permission-scoped agent task; revenue agents require platform admin, SALES_ANALYTICS, reviewed organization link and revenueSelection with a complete closed month/currency. The revenue objective is an internal review note. The model receives a fixed task and scoped evidence. REVENUE_REVIEW cannot authorize contact or financial changes.",
+      "Queue an idempotent permission-scoped agent task. Onboarding Success requires a reviewed organization link, binds the assignment and keeps free-text objectives internal. Revenue agents require platform admin, SALES_ANALYTICS, reviewed organization link and revenueSelection with a complete closed month/currency. The revenue objective is an internal review note. The model receives a fixed task and scoped evidence. REVENUE_REVIEW cannot authorize contact or financial changes.",
       undefined,
       agentTaskSchema,
     ),

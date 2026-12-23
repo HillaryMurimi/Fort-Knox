@@ -1561,3 +1561,12 @@ Verified implementation `a271f4b889f46e1d75b61895fb599aa06542b8c8` on remote mai
 passed backend, frontend and Coolify images on that exact commit.
 Next, limit Onboarding Success model input and test customer relinking
 and delegated access during execution and assistance approval.
+
+## 2026-12-23 — M5 onboarding model privacy and assignment checks
+
+Onboarding Success sends only setup indicators and policy flags to the
+model. New runs bind the reviewed organization and assignment at queue
+time. Delegated lists, publication, approval and origin-linked outreach
+recheck scope. Legacy pending runs require regeneration.
+See the [completion report](completion-reports/2026-12-23-onboarding-agent-privacy.md).
+No rollout or live communication is part of this increment.

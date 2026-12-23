@@ -357,3 +357,24 @@ API additions: GET /sales/success/customers/:id/assistance and POST /sales/succe
 ## Revenue intelligence continuation (2026-11-04)
 
 M2 first increment adds the Revenue tab to the existing sales workspace, with evidence-qualified cash/current recurring value, operational outcomes and audited planning targets. It reuses platform billing projections and registration attribution. No quota is seeded and no autonomous behavior is enabled. See [SALES_REVENUE_INTELLIGENCE.md](SALES_REVENUE_INTELLIGENCE.md) for API/storage, exact calculation semantics, owner actions and remaining historical/renewal/retention evidence. The broader [AI_REVENUE_GROWTH_ROADMAP.md](AI_REVENUE_GROWTH_ROADMAP.md) remains in progress.
+
+## M5 Onboarding Success model and approval boundaries
+
+Onboarding Success now requires a reviewed LINKED customer and captures
+organization and assigned representative at queue time. Unassigned customers
+use an explicit null assignee. A missing snapshot fails closed. Requeue after
+a reviewed change. Existing historical run records remain intact.
+
+The model receives a fixed task and an allowlist of setup counts, progress,
+email verification, contract, checkout, payment-evidence and subscription
+flags, stalled status, consent and opt-out. The CRM timeline, meetings,
+operator objective, account activity and underlying payment IDs stay internal.
+Customer 360 retains the authorized proof view. Neither a setup status nor
+a model proposal grants permission to contact a customer.
+
+The worker checks scope before reading the monitor, again before generation
+and in the publication transaction. Fresh administrator approval rechecks the
+requester's permissions and current assignment and organization. Any later
+use of an approved onboarding outreach draft also rechecks the originating
+and acting principals during preparation and delivery. Existing message
+review, consent, suppression and spending checks still apply.

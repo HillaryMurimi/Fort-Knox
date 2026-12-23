@@ -452,3 +452,13 @@ Include private CRM and operator text, an opted-out customer and a separate
 active subscription. Verify exact movement values, Supervisor-only totals,
 retained approval evidence, no outbound work and blocked replay of incompatible
 tools before spending. The sales browser journey checks the objective notice.
+
+## M5 onboarding agent isolation
+
+Use sales-assistance, sales-agent and sales-outreach E2E suites with the
+replica set and controlled model and email providers. Compare the exact
+model request against the authorized onboarding monitor with verified payment
+proof present. Exercise missing review, legacy runs, incompatible tools,
+relink before and during generation, assignment changes, revoked read grants,
+approval rejection and suppressed delivery after a relink. The sales browser
+journey checks the admin-facing task objective notice.

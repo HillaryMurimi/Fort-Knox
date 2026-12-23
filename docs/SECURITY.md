@@ -346,3 +346,14 @@ references. Only the Supervisor needs portfolio bridge amounts. Preserve
 platform authorization, analytics and runtime switches, cost limits and
 full-snapshot revalidation independently of the model input. See
 [Revenue agent reviews](REVENUE_AGENT_REVIEWS.md#M5-financial-model-inputs).
+
+## M5 onboarding recommendation isolation
+
+Onboarding Success uses a fixed task and explicitly selected setup indicators.
+Free text and proof identifiers stay outside the model request. The worker
+rejects incompatible persisted campaign, calendar, research or follow-up
+options before spending. Scope checks bind to the reviewed customer link and
+assignment. Publication and approval write the lead version in their existing
+transactions to conflict with concurrent changes. A stale proposal can still
+be rejected by an authorized administrator. Approval never implies consent.
+See [execution rules](AI_SALES_CONTINUATION.md#m5-onboarding-success-model-and-approval-boundaries).

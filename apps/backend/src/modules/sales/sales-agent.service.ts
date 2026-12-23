@@ -31,6 +31,7 @@ import { assertFreshAdmin } from "../auth/admin-security.js";
 import { assertSwitchEnabled } from "../platform-control/platform-control.guard.js";
 import { PlatformSwitch } from "../../database/models/PlatformSwitch.js";
 import { SalesSuccessService, successAgents } from "./sales-success.service.js";
+import { SalesCustomerEvidenceRepository } from "./sales-customer-evidence.repository.js";
 import {
   SuccessRepository,
   assertSuccessPermission, hasSuccessPermission,
@@ -88,6 +89,7 @@ export async function authorizeTask(
 ) {
   if (isRevenueAgent(key)) { AuthorizationService.assertPlatformAdmin(auth); await assertSwitchEnabled('SALES_ANALYTICS'); }
   assertSuccessPermission(auth, "sales.agents.execute");
+  if (key === "ONBOARDING_SUCCESS") assertSuccessPermission(auth, "sales.leads.read");
   assertSuccessPermission(auth, "sales.notes.read");
   assertSuccessPermission(auth, "sales.meetings.read");
   if (['SALES_OUTREACH', 'FOLLOW_UP'].includes(key)) assertSuccessPermission(auth, 'sales.outreach.read');
@@ -111,6 +113,35 @@ async function audit(
     session,
   );
 }
+async function onboardingModelInput(auth: AuthenticatedUser, run: SalesAgentRunRecord) {
+  const scope = await repository.checkOnboardingScope(auth, run);
+  const progress = await SalesCustomerEvidenceRepository.monitor(scope.contextOrganizationId);
+  // The administrator's monitor includes proof IDs, event history and account activity.
+  return {
+    objective: "Review setup progress and propose one internal onboarding assistance step for human review.",
+    context: {
+      onboarding: {
+        emailVerified: progress.emailVerified,
+        contractSigned: progress.contractStatus === "SIGNED",
+        checkoutStarted: progress.checkoutStarted,
+        paymentEvidenceStatus: progress.paymentEvidenceStatus,
+        subscriptionActive: progress.subscriptionActive,
+        properties: progress.properties,
+        buildings: progress.buildings,
+        floors: progress.floors,
+        expectedUnits: progress.expectedUnits,
+        registeredUnits: progress.registeredUnits,
+        remainingUnits: progress.remainingUnits,
+        completionPercent: progress.completionPercent,
+        stalled: progress.stalled,
+        consent: scope.consent,
+        optedOut: scope.optedOut,
+        customerContactAuthorized: false,
+      },
+    },
+  };
+}
+
 export class SalesAgentService {
   static async catalog(auth: AuthenticatedUser) {
     assertSuccessPermission(auth, "sales.agents.read");
@@ -275,10 +306,14 @@ export class SalesAgentService {
             );
           return { id: String(existing._id), status: existing.status };
         }
+        const onboarding = input.agent === "ONBOARDING_SUCCESS"
+          ? await repository.onboardingScope(auth, input.leadId, session)
+          : undefined;
         const [run] = await SalesAgentRun.create(
           [
             {
               ...input,
+              ...(onboarding ? { contextOrganizationId: onboarding.contextOrganizationId, onboardingAssignedTo: onboarding.onboardingAssignedTo } : {}),
               ...(supervision ? { supervision } : {}),
               ...(campaignHash ? { campaignHash } : {}),
               ...(followUpId ? { followUpId } : {}),
@@ -508,6 +543,11 @@ export class SalesAgentService {
       if (run.campaignId && run.autonomousTemplateSelected !== false && input.decision === 'APPROVE') throw new AppError(409, 'AUTONOMOUS_TEMPLATE_ONLY', 'Template selection is resolved by the governed worker, not manual proposal approval');
       const actor = input.decision === 'APPROVE' ? await repository.principal(run.requestedBy) : null;
       if (actor) await authorizeTask(actor, String(run.leadId), run.agent);
+      if (actor && run.agent === "ONBOARDING_SUCCESS") {
+        if (!approval.leadId.equals(run.leadId) || !approval.requestedBy.equals(run.requestedBy))
+          throw new AppError(409, "APPROVAL_CHANGED", "Onboarding proposal scope changed");
+        await repository.checkOnboardingScope(actor, run, session);
+      }
       if (actor && run.followUpId) await (await import('./sales-followup.service.js')).SalesFollowUpService.assertPreparation(run.followUpId, actor.userId, String(run.leadId), run.commandId);
       if (actor && run.researchQuery) assertSuccessPermission(actor, 'sales.research.execute');
       if (actor && isRevenueAgent(run.agent)) {
@@ -595,7 +635,7 @@ export class SalesAgentService {
   static async approvalList(auth: AuthenticatedUser, raw: unknown) {
     const { page } = agentListSchema.parse(raw);
     const items = await SalesAgentApproval.aggregate<SalesAgentApprovalRecord>([
-      ...repository.scopePipeline(auth, "sales.agents.read"),
+      ...repository.scopePipeline(auth, "sales.agents.read", true),
       { $sort: { createdAt: -1, _id: -1 } },
       { $skip: (page - 1) * 20 },
       { $limit: 20 },
@@ -675,6 +715,8 @@ export class SalesAgentService {
         );
       const auth = await repository.principal(run.requestedBy);
       await authorizeTask(auth, String(run.leadId), run.agent);
+      if (run.agent === "ONBOARDING_SUCCESS" && (run.followUpId || run.researchQuery || run.calendarWindow || run.campaignId))
+        throw new AppError(403, "ONBOARDING_TOOL_DENIED", "Onboarding reviews cannot use connected tools");
       if (isRevenueAgent(run.agent) && (run.followUpId || run.researchQuery || run.calendarWindow || run.campaignId))
         throw new AppError(403, 'REVENUE_TOOL_DENIED', 'Revenue reviews cannot use connected tools');
       if (run.followUpId) await (await import('./sales-followup.service.js')).SalesFollowUpService.assertPreparation(run.followUpId, auth.userId, String(run.leadId), run.commandId);
@@ -694,7 +736,8 @@ export class SalesAgentService {
           "No model provider configured",
         );
       const revenue = isRevenueAgent(run.agent) ? await loadRevenueReview(auth, String(run.leadId), run.agent, { month: run.revenueSelection?.month, currency: run.revenueSelection?.currency }) : undefined;
-      const view = revenue ? undefined : await SalesSuccessService.view(auth, String(run.leadId));
+      const onboarding = run.agent === "ONBOARDING_SUCCESS" ? await onboardingModelInput(auth, run) : undefined;
+      const view = revenue || onboarding ? undefined : await SalesSuccessService.view(auth, String(run.leadId));
       const autoCampaign = run.campaignId ? await SalesCampaign.findById(run.campaignId) : null;
       if (run.campaignId) {
         await (await import('./sales-campaign.service.js')).assertCampaignActive(autoCampaign);
@@ -760,14 +803,6 @@ export class SalesAgentService {
           text: t.text?.slice(0, 1000),
           at: t.createdAt,
         })),
-        ...(run.agent === "ONBOARDING_SUCCESS"
-          ? {
-              onboarding: await SalesSuccessService.monitor(
-                auth,
-                String(run.leadId),
-              ),
-            }
-          : {}),
       };
       const instructionsText = agentInstructions(run.agent) + (autoCampaign ? ' The campaign email templates were approved by a human in advance. For an eligible customer, choose one approvedEmailChoices id based on verified context; this selection may queue delivery without an individual review. Set action.tool to OUTREACH_DRAFT, action.text to only the id, and action.subject to null. Do not generate message wording; approved template rendering is server-controlled. If no choice is appropriate, use an ordinary proposal that requires human review.' : ''),
         config = await repository.config(run.agent);
@@ -775,7 +810,7 @@ export class SalesAgentService {
         throw new AppError(409, "AGENT_PAUSED", "Agent is disabled or paused");
       const { context, objective } = revenue
         ? revenueModelInput(revenue.snapshot)
-        : { context: crmContext, objective: run.objective };
+        : onboarding ?? { context: crmContext, objective: run.objective };
       const inputBound =
         Buffer.byteLength(
           JSON.stringify({
@@ -910,6 +945,11 @@ export class SalesAgentService {
         if (Buffer.byteLength(JSON.stringify({ context, objective, instructionsText, schema: agentOutputSchema.toJSONSchema() })) + 2048 > inputBound)
           throw new AppError(400, 'AGENT_CONTEXT_TOO_LARGE', 'Research source evidence exceeds the reserved context bound');
       }
+      if (onboarding) {
+        const activeActor = await repository.principal(run.requestedBy);
+        await authorizeTask(activeActor, String(run.leadId), run.agent);
+        await repository.checkOnboardingScope(activeActor, run);
+      }
       const result = await salesModelProvider().generate({
         instructions: instructionsText,
         context,
@@ -955,6 +995,7 @@ export class SalesAgentService {
         if (current.hash !== revenue.hash) throw new AppError(409, 'REVENUE_EVIDENCE_CHANGED', 'Evidence changed while the proposal was generated');
       }
       await salesTransaction(async (session) => {
+        if (onboarding) await repository.checkOnboardingScope(currentActor, run, session);
         if (run.supervision) await workloads.checkpoint(run, owner, "WAITING_APPROVAL", session);
         const updated = await SalesAgentRun.updateOne(
           { _id: run._id, status: "RUNNING", leaseOwner: owner, ...(run.supervision ? { leaseUntil: { $gt: new Date() }, "supervision.generation": run.supervision.generation } : {}) },
@@ -964,7 +1005,7 @@ export class SalesAgentService {
               output,
               ...(revenue ? { revenueEvidence: revenue.snapshot, revenueEvidenceHash: revenue.hash } : {}),
               autonomousTemplateSelected: selectedAutonomousTemplate,
-              contextOrganizationId: revenue?.snapshot.organizationId ?? view?.customer.organizationId ?? null,
+              ...(onboarding ? {} : { contextOrganizationId: revenue?.snapshot.organizationId ?? view?.customer.organizationId ?? null }),
               providerRequestId: result.requestId,
               model: result.model,
               inputTokens: result.inputTokens,
@@ -1038,6 +1079,7 @@ export class SalesAgentService {
             ? "AI_TIMEOUT"
             : "AI_EXECUTION_FAILED";
       const blocked = [
+        "ASSISTANCE_ORGANIZATION_CHANGED", "ONBOARDING_TOOL_DENIED", "ORGANIZATION_NOT_FOUND",
         'REVENUE_TOOL_DENIED',
         'REVENUE_EVIDENCE_INCOMPLETE', 'REVENUE_EVIDENCE_CHANGED', 'REVENUE_IDENTITY_REQUIRED', 'REVENUE_TRIGGER_UNAVAILABLE', 'PLATFORM_ADMIN_REQUIRED',
         "AI_NOT_CONFIGURED",

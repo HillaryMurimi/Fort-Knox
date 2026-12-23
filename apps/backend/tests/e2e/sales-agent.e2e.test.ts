@@ -194,7 +194,7 @@ describe.skipIf(!process.env.RUN_E2E)(
         if (isRevenueAgent(key)) await revenueReviewFixture(leadId, admin.userId);
         if (key === 'ONBOARDING_SUCCESS') {
           const org = await Organization.create({ name: 'Reviewed onboarding', slug: 'reviewed-onboarding' });
-          await SalesLead.updateOne({ _id: leadId }, { $set: { organizationId: org._id } });
+          await SalesLead.updateOne({ _id: leadId }, { $set: { organizationId: org._id, identityState: 'LINKED' } });
           await PlatformSwitch.create({ key: 'SALES_ASSISTANCE', kind: 'FEATURE', name: 'Assistance', description: 'Internal assistance execution', enabled: true, mode: 'ON' });
         }
         setSalesModelTestProvider(provider(key));

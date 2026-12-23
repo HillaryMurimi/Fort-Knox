@@ -17,7 +17,9 @@ import { SalesConsentService as consent } from '../../src/modules/sales/sales-co
 import { SalesOutreachService as service } from '../../src/modules/sales/sales-outreach.service.js';
 import { SalesOutreachWebhookService as webhooks } from '../../src/modules/sales/sales-outreach-webhook.service.js';
 import { campaignPayload } from '../../src/modules/sales/sales-campaign.service.js';
-import { payloadHash } from '../../src/modules/sales/sales-agent.service.js';
+import { Organization } from '../../src/database/models/Organization.js';
+import { setSalesModelTestProvider } from '../../src/integrations/ai/sales-model.provider.js';
+import { SalesAgentService, payloadHash } from '../../src/modules/sales/sales-agent.service.js';
 import { setSalesDeliveryTestProvider } from '../../src/integrations/notifications/sales-delivery.provider.js';
 import { setSalesInboundTestProvider } from '../../src/integrations/notifications/sales-inbound.provider.js';
 import { SalesSuccessService } from '../../src/modules/sales/sales-success.service.js';
@@ -78,6 +80,35 @@ describe.skipIf(!process.env.RUN_E2E)('Approved consent-bound sales email delive
     await SalesMessage.updateOne({ _id: m.id }, { $set: { body: 'Changed after submission.' } });
     await expect(decide(m.id, 'APPROVE')).rejects.toMatchObject({ code: 'OUTREACH_MESSAGE_CHANGED' });
     expect(await Notification.countDocuments()).toBe(0); expect(send).not.toHaveBeenCalled();
+  });
+  it('blocks reuse and suppresses an approved onboarding draft when the customer is relinked', async () => {
+    await optIn();
+    const org = await Organization.create({ name: 'Onboarding origin', slug: 'origin' });
+    await SalesLead.updateOne({ _id: leadId }, { $set: { organizationId: org._id, identityState: 'LINKED' } });
+    for (const key of ['SALES_AI_RUNTIME', 'SALES_AGENT_ONBOARDING_SUCCESS', 'SALES_APPROVALS'])
+      await PlatformSwitch.create({ key, kind: 'FEATURE', name: key, description: 'Controlled draft test', enabled: true, mode: 'ON' });
+    await SalesAgentService.configure(admin, 'ONBOARDING_SUCCESS', { revision: 0, enabled: true, paused: false, maxDailyRuns: 10, maxOutputTokens: 1500, maxDailyTokens: 1000000, dailyBudgetMicroUsd: 0 });
+    const run = await SalesAgentService.create(admin, { agent: 'ONBOARDING_SUCCESS', leadId: String(leadId), commandId: randomUUID(), objective: 'Review setup progress' });
+    setSalesModelTestProvider({ configured: () => true, generate: async () => ({
+      output: { summary: 'Inventory setup', evidence: ['No properties configured'], confidence: 'HIGH', limitation: 'Availability unknown',
+        action: { tool: 'OUTREACH_DRAFT', reason: 'Offer setup help', subject: 'Property setup', text: 'Would you like help configuring your first property?', sourceUrls: [] } },
+      requestId: randomUUID(), model: 'controlled', inputTokens: 100, outputTokens: 80,
+    }) });
+    try { await SalesAgentService.execute(run.id); } finally { setSalesModelTestProvider(); }
+    const { approval } = await SalesAgentService.view(admin, run.id);
+    if (!approval) throw new Error('Missing proposal');
+    await SalesAgentService.decide(admin, String(approval._id), { decision: 'APPROVE', payloadHash: approval.payloadHash, reason: 'Reviewed the proposed onboarding draft.' });
+    const prepare = () => service.prepare(admin, String(leadId), { campaignId: String(campaignId), commandId: randomUUID(), originApprovalId: String(approval._id) });
+    const draft = await prepare();
+    await decide(draft.id, 'SUBMIT');
+    await decide(draft.id, 'APPROVE');
+    const message = await SalesMessage.findById(draft.id).orFail();
+    if (!message.notificationId) throw new Error('Expected queued notification');
+    await SalesLead.updateOne({ _id: leadId }, { $set: { organizationId: new Types.ObjectId() } });
+    await expect(prepare()).rejects.toMatchObject({ code: 'ASSISTANCE_ORGANIZATION_CHANGED' });
+    await service.deliverNotification(message.notificationId);
+    expect((await SalesMessage.findById(draft.id))?.status).toBe('SUPPRESSED');
+    expect(send).not.toHaveBeenCalled();
   });
   it('sends once under competing workers and distinguishes acceptance from delivery', async () => {
     const m = await queued();

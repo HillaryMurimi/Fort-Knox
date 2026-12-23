@@ -93,3 +93,11 @@ Continue with integration and access checks across onboarding, CRM and
 billing, then verify contact controls, experiment attribution and minimum
 samples, and resolve remaining dependency findings. M6 staging readiness and
 live activation are separate decisions.
+
+## M5 onboarding privacy
+
+Onboarding Success follows the financial agents' restricted model-input
+approach and binds recommendations to the reviewed organization and assignee.
+See [onboarding execution](AI_SALES_CONTINUATION.md#m5-onboarding-success-model-and-approval-boundaries).
+M5 continues with contact policy, budget, suppression and experiment
+verification, plus outstanding dependency review before M6.

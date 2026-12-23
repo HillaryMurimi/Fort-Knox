@@ -779,3 +779,14 @@ reason for review. A fixed role-specific task goes to the model. The original
 text remains visible in authorized run detail. Selection, command replay,
 approval and response formats are unchanged. A queued financial review with
 incompatible connected tools is blocked with `REVENUE_TOOL_DENIED`.
+
+## Onboarding Success agent tasks
+
+POST `/api/v1/sales/success/agent-runs` with ONBOARDING_SUCCESS requires a
+reviewed LINKED customer. The objective is retained as an internal note.
+The server captures organization and assignee. Incomplete or changed
+bindings return ASSISTANCE_ORGANIZATION_CHANGED or block the worker.
+Incompatible queued tool options block with ONBOARDING_TOOL_DENIED.
+Delegated run and approval lists exclude stale scope before pagination.
+Inaccessible run detail returns 404. Requeue after resolving the link or
+assignment. Client request shapes and approval commands are unchanged.

@@ -427,3 +427,13 @@ Revenue Supervisor and Retention & Experience runs are restricted to real platfo
 Supervised workloads and their proposals, history and operational overview are platform-admin-only, including workloads for otherwise delegated agents. Fresh administrator assurance is required for controls. Assignment accepts active platform administrators only and never changes the requesting principal or grants access. Execution, retry and approval recheck current originating authority, configuration and evidence.
 
 Contract, recovery matrix and operating runbook: [M3 workload supervision](M3_WORKLOAD_SUPERVISION.md). Delivery evidence: [completion report](completion-reports/2026-11-25-workload-supervision.md).
+
+## M5 Onboarding Success
+
+Delegates need assigned-customer scope and explicit sales.leads.read,
+sales.onboarding.read, sales.notes.read and sales.meetings.read alongside
+the relevant sales.agents.read or sales.agents.execute grant. Onboarding
+runs and approvals drop out of delegated history when the customer link
+or assignee differs or a constituent read grant is absent. Supervised
+history remains administrator-only. Approval still requires fresh
+administrator assurance and current originating authority.

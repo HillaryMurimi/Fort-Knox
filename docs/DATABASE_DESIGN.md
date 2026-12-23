@@ -737,3 +737,13 @@ creditAgent and creditTeam. The existing unique organization/milestone index
 and insert-only cohort projection preserve one acquisition claim. Existing
 tracking-link and invoice identifiers resolve source evidence. No new
 collection, index, migration or backfill. See [allocation rules](M4_COMMERCIAL_EVIDENCE.md#exclusive-acquisition-cash-2026-12-21).
+
+## M5 onboarding run scope
+
+New ONBOARDING_SUCCESS SalesAgentRun documents set contextOrganizationId
+at queue time and record onboardingAssignedTo as a User ObjectId or explicit
+null. Absence means the assignment was never captured. There is no inferred
+backfill. Regenerate legacy pending recommendations. Publication and approval
+increment the linked SalesLead version key in the transaction without changing
+customer activity time or business revision. Approval lists join the origin
+run by indexed ID before delegated pagination. No new collection or index.

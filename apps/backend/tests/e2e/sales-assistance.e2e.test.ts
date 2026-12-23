@@ -15,12 +15,19 @@ import { AuditLog } from '../../src/database/models/AuditLog.js';
 import { Job } from '../../src/database/models/Job.js';
 import { SalesAgentService } from '../../src/modules/sales/sales-agent.service.js';
 import { SalesAssistanceService } from '../../src/modules/sales/sales-assistance.service.js';
-import { setSalesModelTestProvider } from '../../src/integrations/ai/sales-model.provider.js';
+import { Role } from '../../src/database/models/Role.js';
+import { OrganizationMembership } from '../../src/database/models/OrganizationMembership.js';
+import { SalesAgentRepository } from '../../src/modules/sales/sales-agent.repository.js';
+import { SalesSuccessService } from '../../src/modules/sales/sales-success.service.js';
+import { revenueReviewFixture } from '../helpers/revenue-review-fixture.js';
+import { type SalesModelRequest, setSalesModelTestProvider } from '../../src/integrations/ai/sales-model.provider.js';
 import type { AuthenticatedUser } from '../../src/core/types/auth.js';
 import { completedAdminFixture } from '../helpers/admin-assurance.js';
 
 describe.skipIf(!process.env.RUN_E2E)('Reviewed onboarding assistance execution', () => {
   let mongo: MongoMemoryReplSet, admin: AuthenticatedUser, leadId: string, token: string;
+  const requests: SalesModelRequest[] = [];
+  let duringGeneration: (() => Promise<void>) | undefined;
   const app = createApp();
   beforeAll(async () => {
     mongo = await MongoMemoryReplSet.create({ replSet: { count: 1 }, binary: process.env.MONGOMS_SYSTEM_BINARY ? { systemBinary: process.env.MONGOMS_SYSTEM_BINARY } : {} });
@@ -29,15 +36,21 @@ describe.skipIf(!process.env.RUN_E2E)('Reviewed onboarding assistance execution'
   }, 180000);
   afterAll(async () => { setSalesModelTestProvider(); await mongoose.disconnect(); await mongo?.stop(); });
   beforeEach(async () => {
+    requests.length = 0;
+    duringGeneration = undefined;
     for (const collection of Object.values(mongoose.connection.collections)) await collection.deleteMany({});
     const user = await User.create({ phone: '+254700009101', email: 'assistance-admin@example.test', firstName: 'Support', lastName: 'Admin', isPlatformAdmin: true });
     token = await completedAdminFixture(user._id);
     admin = { userId: user._id, isPlatformAdmin: true, sessionId: new Types.ObjectId(), adminDualChannel: true, mfaVerifiedAt: new Date(), memberships: [] };
     const org = await Organization.create({ name: 'Assistance organization', slug: 'assistance-organization' });
-    const lead = await SalesLead.create({ reference: 'ASSIST-1', name: 'Migration Owner', email: 'owner@example.test', properties: 2, units: '40', challenge: 'Needs migration help', source: 'Manual', organizationId: org._id }); leadId = String(lead._id);
+    const lead = await SalesLead.create({ reference: 'ASSIST-1', name: 'Migration Owner', email: 'owner@example.test', properties: 2, units: '40', challenge: 'Needs migration help', source: 'Manual', organizationId: org._id, identityState: 'LINKED' }); leadId = String(lead._id);
     for (const key of ['SALES_AI_RUNTIME', 'SALES_AGENT_ONBOARDING_SUCCESS', 'SALES_APPROVALS', 'SALES_ASSISTANCE']) await PlatformSwitch.create({ key, kind: 'FEATURE', name: key, description: 'Controlled assistance test', enabled: true, mode: 'ON' });
     await SalesAgentService.configure(admin, 'ONBOARDING_SUCCESS', { revision: 0, enabled: true, paused: false, maxDailyRuns: 20, maxOutputTokens: 1500, maxDailyTokens: 1000000, dailyBudgetMicroUsd: 0 });
-    setSalesModelTestProvider({ configured: () => true, generate: async () => ({ output: { summary: 'Inventory needs setup', evidence: ['No properties in current organization'], confidence: 'HIGH', limitation: 'Customer availability unconfirmed', action: { tool: 'ASSISTANCE_PROPOSAL', reason: 'Offer guided setup', text: 'Review the existing inventory and guide the owner through property setup.', subject: null, sourceUrls: [] } }, requestId: randomUUID(), model: 'fixture', inputTokens: 100, outputTokens: 80 }) });
+    setSalesModelTestProvider({ configured: () => true, generate: async (input) => {
+      requests.push(input);
+      await duringGeneration?.();
+      return { output: { summary: 'Inventory needs setup', evidence: ['No properties in current organization'], confidence: 'HIGH', limitation: 'Customer availability unconfirmed', action: { tool: 'ASSISTANCE_PROPOSAL', reason: 'Offer guided setup', text: 'Review the existing inventory and guide the owner through property setup.', subject: null, sourceUrls: [] } }, requestId: randomUUID(), model: 'fixture', inputTokens: 100, outputTokens: 80 };
+    } });
   });
   async function proposal() {
     const run = await SalesAgentService.create(admin, { agent: 'ONBOARDING_SUCCESS', leadId, objective: 'Review current onboarding gaps', commandId: randomUUID() });
@@ -54,6 +67,104 @@ describe.skipIf(!process.env.RUN_E2E)('Reviewed onboarding assistance execution'
     return { item, approval };
   }
   const reason = 'Reviewed current customer assistance progress';
+  const task = () => ({ agent: 'ONBOARDING_SUCCESS', leadId, objective: 'Private objective operator@example.test', commandId: randomUUID() });
+  async function delegate() {
+    const user = await User.create({ phone: '+254700009102', firstName: 'Assigned', lastName: 'Representative' });
+    const org = await Organization.findOne().orFail();
+    const role = await Role.create({
+      key: 'SUPPORT', name: 'Assigned support', organizationId: org._id,
+      permissions: ['sales.agents.read', 'sales.agents.execute', 'sales.onboarding.read', 'sales.leads.read', 'sales.notes.read', 'sales.meetings.read'],
+    });
+    await OrganizationMembership.create({ userId: user._id, organizationId: org._id, roleIds: [role._id], scope: { allProperties: true } });
+    await SalesLead.updateOne({ _id: leadId }, { $set: { assignedTo: user._id } });
+    return SalesAgentRepository.principal(user._id);
+  }
+  async function relink() {
+    const other = await Organization.create({ name: 'Second organization', slug: 'second-org' });
+    await SalesLead.updateOne({ _id: leadId }, { $set: { organizationId: other._id } });
+  }
+  it('limits the onboarding model to setup signals while keeping verified billing proof internal', async () => {
+    const { org, invoice, contract } = await revenueReviewFixture(leadId, admin.userId, false);
+    await Organization.updateOne({ _id: org }, { $set: {
+      'onboarding.state': 'ACTIVE', 'onboarding.unitCount': 40, 'onboarding.invoiceId': invoice,
+      'onboarding.contractId': contract, 'onboarding.paymentVerifiedAt': new Date(),
+    } });
+    await SalesSuccessService.note(admin, leadId, { text: 'Private migration note resident@example.test' });
+    await SalesLead.updateOne({ _id: leadId }, { $set: { consent: 'OPTED_OUT', optedOutAt: new Date() } });
+    expect(await SalesSuccessService.monitor(admin, leadId)).toMatchObject({
+      verifiedPayment: true, verificationEvidence: { invoiceId: invoice, contractId: contract },
+    });
+    const input = task();
+    const run = await SalesAgentService.create(admin, input);
+    await SalesAgentService.execute(run.id);
+    expect(requests).toHaveLength(1);
+    expect(requests[0].context).toEqual({ onboarding: {
+      emailVerified: false, contractSigned: true, checkoutStarted: false, paymentEvidenceStatus: 'VERIFIED',
+      subscriptionActive: true, properties: 0, buildings: 0, floors: 0, expectedUnits: 40,
+      registeredUnits: 0, remainingUnits: 40, completionPercent: 0, stalled: false,
+      consent: 'OPTED_OUT', optedOut: true, customerContactAuthorized: false,
+    } });
+    for (const marker of ['@example.test', 'Migration Owner', 'Needs migration help', leadId, String(org), String(invoice), String(contract)])
+      expect(JSON.stringify(requests[0])).not.toContain(marker);
+    expect((await SalesAgentService.view(admin, run.id)).run.objective).toBe(input.objective);
+    expect(await SalesAgentService.execute(run.id)).toEqual({ skipped: true });
+    expect(await PropertyOnboardingRequest.countDocuments()).toBe(0);
+  });
+  it('requires a reviewed link and blocks legacy queued runs or incompatible tools before model spend', async () => {
+    await SalesLead.updateOne({ _id: leadId }, { $set: { identityState: 'LINK_PENDING_REVIEW' } });
+    await expect(SalesAgentService.create(admin, task())).rejects.toMatchObject({ code: 'ASSISTANCE_ORGANIZATION_CHANGED' });
+    await SalesLead.updateOne({ _id: leadId }, { $set: { identityState: 'LINKED' } });
+    const legacy = await SalesAgentService.create(admin, task());
+    await SalesAgentRun.updateOne({ _id: legacy.id }, { $unset: { onboardingAssignedTo: 1 } });
+    expect(await SalesAgentService.execute(legacy.id)).toMatchObject({ blocked: true, code: 'ASSISTANCE_ORGANIZATION_CHANGED' });
+    const invalid = await SalesAgentService.create(admin, task());
+    await SalesAgentRun.updateOne({ _id: invalid.id }, { $set: { researchQuery: 'Incompatible research' } });
+    expect(await SalesAgentService.execute(invalid.id)).toMatchObject({ blocked: true, code: 'ONBOARDING_TOOL_DENIED' });
+    expect((await SalesAgent.findOne({ key: 'ONBOARDING_SUCCESS' }))?.dailyRuns).toBe(0);
+    expect(requests).toHaveLength(0);
+  });
+  it('discards an in-flight recommendation when the requesting delegate loses assignment', async () => {
+    const staff = await delegate();
+    const run = await SalesAgentService.create(staff, task());
+    duringGeneration = async () => {
+      await SalesLead.updateOne({ _id: leadId }, { $set: { assignedTo: admin.userId } });
+    };
+    expect(await SalesAgentService.execute(run.id)).toMatchObject({ blocked: true, code: 'CUSTOMER_NOT_FOUND' });
+    expect(requests).toHaveLength(1);
+    expect(await SalesAgentApproval.countDocuments()).toBe(0);
+  });
+  it.each(['before', 'during'])('discards a relink %s generation without publishing or retrying', async (when) => {
+    const run = await SalesAgentService.create(admin, task());
+    if (when === 'before') await relink();
+    else duringGeneration = relink;
+    expect(await SalesAgentService.execute(run.id)).toMatchObject({ blocked: true, code: 'ASSISTANCE_ORGANIZATION_CHANGED' });
+    expect(await SalesAgentService.execute(run.id)).toEqual({ skipped: true });
+    expect(requests).toHaveLength(when === 'before' ? 0 : 1);
+    expect((await SalesAgentRun.findById(run.id))?.output).toBeUndefined();
+    expect(await SalesAgentApproval.countDocuments()).toBe(0);
+  });
+  it.each(['relink', 'assignment', 'permission'])('prevents stale delegated reads and approval after %s changes', async (change) => {
+    const staff = await delegate();
+    const run = await SalesAgentService.create(staff, task());
+    await SalesAgentService.execute(run.id);
+    const { approval } = await SalesAgentService.view(staff, run.id);
+    if (!approval) throw new Error('Missing approval');
+    expect((await SalesAgentService.approvalList(staff, {})).items).toHaveLength(1);
+    if (change === 'relink') await relink();
+    if (change === 'assignment') await SalesLead.updateOne({ _id: leadId }, { $set: { assignedTo: admin.userId } });
+    if (change === 'permission') await Role.updateOne({ key: 'SUPPORT' }, { $pull: { permissions: 'sales.onboarding.read' } });
+    const current = await SalesAgentRepository.principal(staff.userId);
+    expect((await SalesAgentService.list(current, {})).total).toBe(0);
+    expect((await SalesAgentService.approvalList(current, {})).items).toHaveLength(0);
+    await expect(SalesAgentService.view(current, run.id)).rejects.toMatchObject({ code: 'AGENT_RUN_NOT_FOUND' });
+    const input = { decision: 'APPROVE', payloadHash: approval.payloadHash, reason };
+    await expect(SalesAgentService.decide(admin, String(approval._id), input)).rejects.toMatchObject({
+      code: change === 'relink' ? 'ASSISTANCE_ORGANIZATION_CHANGED' : change === 'assignment' ? 'CUSTOMER_NOT_FOUND' : 'SALES_PERMISSION_REQUIRED',
+    });
+    expect((await SalesAgentApproval.findById(approval._id))?.status).toBe('PENDING');
+    await SalesAgentService.decide(admin, String(approval._id), { ...input, decision: 'REJECT' });
+    expect(await PropertyOnboardingRequest.countDocuments()).toBe(0);
+  });
   it('executes a reviewed proposal once and records internal assistance without financial changes', async () => {
     const before = await Organization.findOne().lean();
     const { item, approval } = await open();

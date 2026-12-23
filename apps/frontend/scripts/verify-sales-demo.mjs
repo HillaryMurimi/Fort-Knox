@@ -486,6 +486,8 @@ try {
   await page.getByRole('button', { name: 'AI Agents', exact: true }).click();
   const retentionCard = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Retention & Experience Agent', exact: true }) });
   await retentionCard.getByText('AVAILABLE · instructions v1', { exact: true }).waitFor();
+  const onboardingCard = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Onboarding Success Agent', exact: true }) });
+  await onboardingCard.getByText('The model receives setup progress and consent status.', { exact: false }).waitFor();
   await retentionCard.getByText('Your objective stays in the internal review record.', { exact: false }).waitFor();
   await retentionCard.getByLabel('Customer ID', { exact: true }).fill(revenuePrepared.leadId);
   await retentionCard.getByLabel('Task objective', { exact: true }).fill('Review verified cancellation internally without contacting the customer.');

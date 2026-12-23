@@ -52,6 +52,7 @@ const run = new Schema(
     campaignHash: String,
     autonomousTemplateSelected: Boolean,
     contextOrganizationId: { type: Schema.Types.ObjectId, ref: 'Organization' },
+    onboardingAssignedTo: { type: Schema.Types.ObjectId, ref: 'User' },
     revenueSelection: { type: new Schema({ month: { type: String, required: true }, currency: { type: String, required: true } }, { _id: false }), default: undefined },
     revenueEvidence: Schema.Types.Mixed,
     revenueEvidenceHash: String,
