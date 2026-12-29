@@ -1,6 +1,14 @@
 # M5 referral conversion baseline
 
-Prepared 2026-12-29 17:07 (Africa/Nairobi). Local verification complete.
+Prepared 2026-12-29 17:07 (Africa/Nairobi). Local and hosted verification complete.
+
+## Delivery evidence
+
+Verified remote main at [`4171fc35725deb4afaca4a5cd187d4042a47b5fd`](https://github.com/HillaryMurimi/Fort-Knox/commit/4171fc35725deb4afaca4a5cd187d4042a47b5fd) on 2026-12-29 17:16 (Africa/Nairobi). [Quality 52537650566](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/52537650566) passed on that exact implementation SHA.
+
+- [backend](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/52537650566/job/162546943367) passed 632 unit tests, 520 E2E tests, the production build and static release certification.
+- [frontend](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/52537650566/job/162546943939) passed 357 tests, the production build, status checks and both browser journeys. The sales run recorded zero console errors.
+- [coolify-images](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/52537650566/job/162546944185) passed image builds and synthetic smoke tests without deployment.
 
 ## Scope and outcome
 
