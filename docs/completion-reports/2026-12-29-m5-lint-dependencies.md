@@ -1,6 +1,14 @@
 # M5 development dependency remediation
 
-Prepared 2026-12-29 17:48 (Africa/Nairobi). Local verification complete.
+Prepared 2026-12-29 17:48 (Africa/Nairobi). Local and hosted verification complete.
+
+## Delivery evidence
+
+Verified remote main at [`7b9a1c579f877b2717ce628509fc1eac8cad1cdb`](https://github.com/HillaryMurimi/Fort-Knox/commit/7b9a1c579f877b2717ce628509fc1eac8cad1cdb) on 2026-12-29 17:57 (Africa/Nairobi). [Quality 52545173416](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/52545173416) passed on this exact implementation SHA. Both clean `npm ci` installs and lint steps succeeded on Node 22.
+
+- [backend](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/52545173416/job/162572896522) passed 632 unit tests, 520 E2E tests, the production build and static release certification.
+- [frontend](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/52545173416/job/162572896686) passed 357 tests, the production build, status checks and both browser journeys. The sales run recorded zero console errors.
+- [coolify-images](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/52545173416/job/162572895931) passed image builds and synthetic smoke tests without deployment.
 
 ## Result
 
