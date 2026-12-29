@@ -17,7 +17,7 @@ import { growthReadiness } from './sales-growth.recommendations.js';
 import { objectId } from './sales-success.schemas.js';
 import { attributionReviewQuery, revenueHistoryQuery, revenueMovementQuery } from './sales-revenue.schemas.js';
 import { allocationSummary, attributedActual } from './sales-cash-allocation.js';
-import { attributionEvidence } from './sales-attribution-reconciliation.repository.js';
+import { attributionEvidence, referralBaseline } from './sales-attribution-reconciliation.repository.js';
 import { reconcileAttribution } from './sales-attribution-reconciliation.js';
 import { RevenueHistoryRepository } from './revenue-history.repository.js';
 import { deriveRevenueHistory } from './revenue-history.calculations.js';
@@ -80,17 +80,19 @@ export class SalesRevenueService {
     await access(auth);
     const selection = revenueQuerySchema.parse(raw), now = new Date();
     const range = resolveBusinessRange(businessQuery.parse({ period: 'CUSTOM', from: selection.from, to: selection.to }), now);
-    const [finance, operations] = await Promise.all([
+    const [finance, operations, experimentBaseline] = await Promise.all([
       SalesRevenueRepository.financials(range.from, range.to, selection.currency, now, selection.campaignId),
       SalesRevenueRepository.operations(range.from, range.to),
+      referralBaseline(range.from, range.to, selection.currency, now, selection.campaignId),
     ]);
     await AuditService.record({ actorUserId: auth.userId, action: 'sales.revenue.viewed', resourceType: 'SalesRevenue', metadata: {
       ...selection, creditRule: 'APPROVED_ACQUISITION_V1', gross: finance.cash,
+      experimentRule: experimentBaseline.rule, experimentStatus: experimentBaseline.status,
       assigned: finance.allocation?.assigned ?? null, unassigned: finance.allocation?.unassigned ?? null,
     } });
     return { asOf: now, range: { from: range.from, to: range.to, timeZone: 'Africa/Nairobi' }, currency: selection.currency,
       ...finance, allocation: allocationSummary(finance.allocation), currentARR: { amountMinor: String(BigInt(finance.currentMRR.amountMinor) * 12n), count: finance.currentMRR.count },
-      operations, operationsScope: 'ALL_CRM_RECORDS', growthIntelligence: growthReadiness(operations), limitations,
+      operations, operationsScope: 'ALL_CRM_RECORDS', growthIntelligence: growthReadiness(operations), experimentBaseline, limitations,
       unavailable: ['Historical movements and retention in this current-snapshot view (use Movement & retention history)', 'Recognized revenue', 'Net collections after refunds and fees', 'Gross margin / net profit', 'CAC / LTV', 'Monetary pipeline coverage', 'Agent / team recurring revenue attribution'],
     };
   }

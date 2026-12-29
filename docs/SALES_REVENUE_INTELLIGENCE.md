@@ -88,3 +88,42 @@ Revenue now reconciles customer transitions and earlier plus selected cohort
 MRR against monthly closing balances. The original activation value is fixed
 across reporting windows. Missing evidence withholds the affected month,
 including original customer counts. See [the cohort contract](SUBSCRIPTION_REVENUE_HISTORY.md#m4-retention-verification-2026-12-21).
+
+## Referral conversion baseline
+
+The Revenue overview measures a descriptive baseline for future experiments.
+It never declares a winner, attributes incremental lift, estimates profitability
+or authorizes an agent action.
+
+### Referred activation rule v1
+
+- Count each LIVE organization created in the selected Nairobi period once.
+  Require a retained attributed registration with matching source date, consented
+  last referral, verified owner and matching winning link. An optional campaign
+  filter uses that frozen referral. Unattributed or pending registrations are
+  outside this population. Omitted historical claims cannot be inferred.
+- Include all eligible registrations in the denominator irrespective of currency.
+  Count a paying organization only if the first paid invoice and first activation
+  are both in the selected currency and each falls in the half-open interval
+  from registration to exactly 30 elapsed days later. Follow-up may extend beyond
+  the registration period. This window is separate from the campaign's lookback
+  for qualifying a referral before registration.
+- Reconcile the payment and activation claims against the original referral,
+  organization, signed contract, subscription, Paystack proof, commercial snapshot
+  and first complete LIVE activation movement. Never count renewals or retries as
+  acquisitions. Sum the first recurring value in integer minor units. Conversion
+  basis points round down. A zero means no matching recorded outcomes.
+- Withhold all outcomes if any observation window is open, evidence conflicts,
+  the 1,000-registration bound is exceeded or fewer than 20 organizations qualify.
+  The floor reuses the growth diagnostic minimum. It is a reporting decision,
+  not a power calculation. The first movements and paid invoices are checked
+  independently so missing commercial claims do not silently produce zeroes.
+- Results reflect retained data in one database snapshot. Missing source records
+  across all systems cannot be detected. Adjacent cash and CRM totals have
+  different definitions and are never used as experiment denominators.
+
+Before comparing variants, pre-register the hypothesis, primary endpoint,
+assignment unit, minimum effect, sample calculation, observation and stop
+rules, exclusions, costs, budget and reviewer. Require verifiable assignment,
+exposure and complete follow-up in each arm. No such allocation is inferred
+from campaigns, referrals, message acceptance, replies or agent credit.

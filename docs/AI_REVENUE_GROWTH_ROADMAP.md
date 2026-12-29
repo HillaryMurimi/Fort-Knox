@@ -109,3 +109,11 @@ across channels, callback races, retry deadlines and concurrent reservations.
 See [the delivery contract](AI_SALES_CONTINUATION.md#m5-final-outreach-authorization).
 M5 remains open for experiment definitions, sample requirements, attribution
 verification and development dependency review. No live activation is implied.
+
+## M5 experiment measurement
+
+The [referral baseline](SALES_REVENUE_INTELLIGENCE.md#referral-conversion-baseline)
+defines a 30-day descriptive outcome and minimum reporting sample. It does
+not supply randomized assignments, verified exposures or causal estimates.
+Before any comparative claims, verify the approved design and sample requirements
+for each arm. Development dependency review remains open before M6.

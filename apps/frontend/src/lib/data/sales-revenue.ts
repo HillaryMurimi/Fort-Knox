@@ -26,6 +26,14 @@ export interface RevenueTarget {
 type Total = { amountMinor: string; count: number };
 type Count = { _id: string | null; count: number };
 export interface RevenueOverview {
+  experimentBaseline?: {
+    status: "BASELINE_ONLY" | "FOLLOW_UP_OPEN" | "INSUFFICIENT_SAMPLE" | "LIMIT_EXCEEDED" | "EVIDENCE_CONFLICT";
+    currency: Currency;
+    registrations: number | null;
+    minimumRegistrations: number;
+    followUpDays: number;
+    outcomes: { payingOrganizations: number; conversionBps: number; newMrrMinor: string } | null;
+  };
   asOf: string;
   currency: Currency;
   range: { from: string; to: string; timeZone: string };

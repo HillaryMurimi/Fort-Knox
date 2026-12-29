@@ -1591,3 +1591,11 @@ Verified implementation `d492716c917cde2b1bc9226acb027aafb15512b1` on remote mai
 the exact SHA. Both production dependency audits returned zero findings.
 M5 continues with experiment definitions, minimum samples, attribution and
 moderate development dependency findings before M6 Coolify staging readiness.
+
+## 2026-12-29 — M5 referral conversion baseline
+
+Revenue now reports observed 30-day referral outcomes for at least 20
+eligible registrations with matching first-payment and activation evidence.
+A sample threshold alone never establishes an experiment winner or profit.
+See the [completion report](completion-reports/2026-12-29-referral-baseline.md).
+No experiment, live outreach or deployment was activated.

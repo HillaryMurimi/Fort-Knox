@@ -247,6 +247,81 @@ describe.skipIf(!process.env.RUN_E2E)(
         expect(result.allocation).toEqual({ assigned: { amountMinor: "0", count: 0 }, unassigned: result.cash, credits: [] });
       },
     );
+    const started = new Date("2026-11-01T09:30:00Z");
+    const baselineQuery = { from: "2026-11-01", to: "2026-11-30", currency: "KES" };
+    async function converted(currency = "KES") {
+      const result = await credit("east", currency);
+      const { source, invoice, claim, proof } = result;
+      const { organizationId } = source;
+      await Organization.collection.updateOne({ _id: organizationId }, { $set: { createdAt: started } });
+      await SalesAttribution.collection.updateOne({ organizationId, milestone: "REGISTERED" },
+        { $set: { sourceOccurredAt: started } });
+      await SubscriptionInvoice.collection.updateOne({ _id: source.invoiceId },
+        { $set: { commercialSnapshot: { monthlyMinor: 1000001, currency } } });
+      await SubscriptionMovement.create({
+        ...source, sequence: 1, dataset: "LIVE", kind: "ACTIVATION", currency,
+        effectiveAt: invoice.paidAt, recordedAt: invoice.paidAt, invoiceId: invoice._id,
+        contractId: invoice.contractId, billingEventId: proof._id,
+        sourceKey: "paid:" + invoice._id, sourceReference: invoice.providerInvoiceId,
+        sourceKind: "VERIFIED_PAYMENT", completeFromStart: true,
+        previousMinor: "0", newMinor: "1000001", gaps: [],
+      });
+      await SalesAttribution.create({ ...claim, milestone: "SUBSCRIPTION_ACTIVATED",
+        winningLinkId: claim.evidenceLinkIds[0], creditAgent: "SALES_OUTREACH", creditTeam: "east" });
+      return result;
+    }
+
+    it("measures each verified referral once, excludes demo data and withholds small campaign samples", async () => {
+      const first = await converted();
+      await converted();
+      await converted("USD");
+      await receipt({ organizationId: first.source.organizationId, subscriptionId: first.source.subscriptionId,
+        paidAt: new Date("2026-12-10") });
+      const invited = Array.from({ length: 18 }, (_, i) => ({
+        organizationId: new Types.ObjectId(), leadId: new Types.ObjectId(), winningLinkId: new Types.ObjectId(),
+        demo: i === 17,
+      }));
+      const campaignId = first.claim.referralCampaignId;
+      await Organization.collection.insertMany(invited.map(r => ({
+        _id: r.organizationId, slug: randomUUID(), createdAt: started, status: "ACTIVE",
+        settings: r.demo ? { platformDemoDataset: DEMO_DATASET } : {},
+      })));
+      await SalesTrackingLink.collection.insertMany(invited.map(r => ({
+        _id: r.winningLinkId, campaignId, leadId: r.leadId, agent: "SALES_OUTREACH", tokenHash: randomUUID(),
+      })));
+      await SalesAttribution.insertMany(invited.map(r => ({
+        ...r, milestone: "REGISTERED", status: "ATTRIBUTED", reason: first.claim.reason,
+        journeyId: new Types.ObjectId(), creditAgent: "SALES_OUTREACH", evidenceLinkIds: [r.winningLinkId],
+        firstCampaignId: campaignId, lastCampaignId: campaignId, referralCampaignId: campaignId,
+        sourceOccurredAt: started, observedAt: started,
+      })));
+      const response = await request(app).get(base).query(baselineQuery).auth(token, { type: "bearer" }).expect(200);
+      const baseline = response.body.data.experimentBaseline;
+      expect(baseline).toMatchObject({ status: "BASELINE_ONLY", registrations: 20, minimumRegistrations: 20,
+        winner: null, profitability: null, followUpDays: 30,
+        outcomes: { payingOrganizations: 2, conversionBps: 1000, newMrrMinor: "2000002" } });
+      expect(JSON.stringify(baseline)).not.toContain(String(first.source.organizationId));
+      expect((await service.overview(admin, baselineQuery)).experimentBaseline).toEqual(baseline);
+      expect((await service.overview(admin, { ...baselineQuery, currency: "USD" })).experimentBaseline.outcomes)
+        .toEqual({ payingOrganizations: 1, conversionBps: 500, newMrrMinor: "1000001" });
+      expect((await service.overview(admin, { ...baselineQuery, campaignId: String(campaignId) })).experimentBaseline)
+        .toMatchObject({ status: "INSUFFICIENT_SAMPLE", registrations: 18, outcomes: null });
+      expect(await AuditLog.exists({ action: "sales.revenue.viewed", "metadata.experimentStatus": "BASELINE_ONLY" })).toBeTruthy();
+    });
+
+    it.each(["foreign proof", "absent claims", "missing movement", "different campaign", "earlier invoice"])(
+      "withholds referral outcomes with %s", async defect => {
+        const { source, proof, claim } = await converted();
+        if (defect === "foreign proof") await BillingEvent.collection.updateOne({ _id: proof._id }, { $set: { organizationId: new Types.ObjectId() } });
+        if (defect === "absent claims") await SalesAttribution.collection.deleteMany({ milestone: { $ne: "REGISTERED" } });
+        if (defect === "missing movement") await SubscriptionMovement.collection.deleteMany({});
+        if (defect === "different campaign") await SalesTrackingLink.collection.updateOne({ _id: claim.evidenceLinkIds[0] }, { $set: { campaignId: new Types.ObjectId() } });
+        if (defect === "earlier invoice") await receipt({ organizationId: source.organizationId, paidAt: new Date("2026-11-02") });
+        expect((await service.overview(admin, baselineQuery)).experimentBaseline)
+          .toMatchObject({ status: "EVIDENCE_CONFLICT", registrations: null, outcomes: null, winner: null, profitability: null });
+      },
+    );
+
     const reviewPath = base + "/attribution-reconciliation";
     const review = () => request(app).get(reviewPath).auth(token, { type: "bearer" });
     async function attributedPayment(currency = "KES") {

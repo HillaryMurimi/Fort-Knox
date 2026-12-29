@@ -85,6 +85,49 @@ export function CashAllocation({ data }: {
   );
 }
 
+const baselineGuidance = {
+  BASELINE_ONLY: "The observation window has closed for every registration.",
+  FOLLOW_UP_OPEN: "Some registrations are still within the observation window. Select an earlier period.",
+  INSUFFICIENT_SAMPLE: "Too few registrations to report outcomes. Try a wider period.",
+  LIMIT_EXCEEDED: "The cohort exceeds the review limit. Select a shorter period.",
+  EVIDENCE_CONFLICT: "The referral or billing evidence could not be reconciled. Review attribution claims.",
+};
+
+export function ReferralBaseline({ baseline }: { baseline: RevenueOverview["experimentBaseline"] }) {
+  const results = baseline?.status === "BASELINE_ONLY" ? baseline.outcomes : null;
+  return (
+    <section className={panel} aria-labelledby="referral-baseline-title">
+      <h3 id="referral-baseline-title" className="text-lg font-medium">Referral conversion baseline</h3>
+      {!baseline ? <p className="mt-2 text-sm">Referral evidence unavailable.</p> : (
+        <>
+          <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
+            Each referred organization registered in the selected period counts once.
+            The first verified payment and activation must occur within {baseline.followUpDays} days
+            in {baseline.currency}. At least {baseline.minimumRegistrations} registrations are required.
+          </p>
+          <dl className="my-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {([
+              ["Registrations", baseline.registrations ?? "Unavailable"],
+              ["Paying organizations", results?.payingOrganizations ?? "Withheld"],
+              ["Conversion", results ? (results.conversionBps / 100).toFixed(2) + "%" : "Withheld"],
+              ["New MRR", results ? money(results.newMrrMinor, baseline.currency) : "Withheld"],
+            ] as const).map(([label, value]) => (
+              <div key={label} className="min-w-0">
+                <dt className="text-xs text-muted-foreground">{label}</dt>
+                <dd className="break-words text-lg font-medium tabular-nums">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="text-sm" role="status">{baselineGuidance[baseline.status]}</p>
+          <p className="mt-2 text-xs text-muted-foreground">
+            These observations cannot establish an experiment winner or profitability.
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
 export function SalesRevenue() {
   const auth = useAuth(),
     cache = useQueryClient();
@@ -336,6 +379,7 @@ export function SalesRevenue() {
             </section>
           </div>
           <CashAllocation data={data} />
+          <ReferralBaseline baseline={data.experimentBaseline} />
           <details className={panel}>
             <summary className="cursor-pointer font-medium">
               Evidence quality &amp; unavailable metrics

@@ -35,7 +35,8 @@ export function growthReadiness(operations: { pipeline: Array<{ _id: string | nu
     limitations: ['CRM stage counts are a snapshot of leads created in the selected window, not a stage-transition cohort.', 'Replies are correlated message counts, not unique engaged landlords.', 'Verified new paying landlord, new MRR and retention cohorts are not established by these operational counts.', 'No conversion rates, experiment winners or quota attainment can be inferred from this diagnostic.'],
   };
 }
-export function recommendGrowthExperiment(evidence: FunnelEvidence, minimumDenominator = 20): GrowthRecommendation {
+export const minimumGrowthSample = 20;
+export function recommendGrowthExperiment(evidence: FunnelEvidence, minimumDenominator = minimumGrowthSample): GrowthRecommendation {
   if (!Number.isSafeInteger(minimumDenominator) || minimumDenominator < 1) throw new Error('Invalid minimum denominator');
   const limitations: string[] = [];
   let weakest: GrowthRecommendation['bottleneck'] = null;

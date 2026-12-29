@@ -420,7 +420,7 @@ try {
     const oid = () => new mongoose.Types.ObjectId();
     const organizationId = creditOrg, subscriptionId = oid(), contractId = oid(), invoiceId = oid(), billingEventId = oid();
     const winningLinkId = creditLink, leadId = oid(), campaignId = oid(), at = new Date('2025-01-06T12:00:00Z');
-    await creditDb.collection('organizations').insertOne({ _id: organizationId, slug: 'credit-browser', status: 'ACTIVE' });
+    await creditDb.collection('organizations').insertOne({ _id: organizationId, slug: 'credit-browser', status: 'ACTIVE', createdAt: at });
     await creditDb.collection('organizationsubscriptions').insertOne({ _id: subscriptionId, organizationId, provider: 'PAYSTACK', status: 'EXPIRED' });
     await creditDb.collection('organizationcontracts').insertOne({ _id: contractId, organizationId, status: 'SIGNED' });
     await creditDb.collection('subscriptioninvoices').insertOne({ _id: invoiceId, organizationId, subscriptionId, contractId,
@@ -434,7 +434,7 @@ try {
       leadId, journeyId: oid(), firstCampaignId: campaignId, lastCampaignId: campaignId, referralCampaignId: campaignId,
       winningLinkId, evidenceLinkIds: [winningLinkId], creditAgent: 'SALES_OUTREACH', creditTeam: 'east-region' };
     await creditDb.collection('salesattributions').insertMany([
-      { ...cohort, milestone: 'REGISTERED' },
+      { ...cohort, milestone: 'REGISTERED', sourceOccurredAt: at },
       { ...cohort, milestone: 'PAYMENT_VERIFIED', sourceOccurredAt: at, invoiceId, billingEventId, subscriptionId, contractId },
     ]);
   } finally { await creditDb.close(); }
@@ -444,6 +444,9 @@ try {
   await allocation.getByText('east-region · 1 payment', { exact: true }).waitFor();
   await allocation.getByText('KES 10,000.01', { exact: true }).waitFor();
   await allocation.getByText('KES 10,777.78', { exact: true }).waitFor();
+  const baseline = page.getByRole('region', { name: 'Referral conversion baseline' });
+  await baseline.getByText(/referral or billing evidence could not be reconciled/).waitFor();
+  assert.equal(await baseline.getByText('Withheld', { exact: true }).count(), 3);
   const claims = page.getByRole('region', { name: 'Conversion evidence', exact: true });
   const orgFilter = claims.getByLabel('Organization ID (optional)');
   await orgFilter.fill(String(new mongoose.Types.ObjectId()));

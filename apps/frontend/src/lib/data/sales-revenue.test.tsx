@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import {
   SalesRevenue,
   CashAllocation,
+  ReferralBaseline,
   RevenueTargetResult,
 } from "@/components/sales/sales-revenue";
 import { SalesRevenueTargetForm } from "@/components/sales/sales-revenue-target-form";
@@ -82,6 +83,19 @@ const detail: TargetDetail = {
   history: [],
 };
 describe("Revenue UI and exact financial presentation", () => {
+  it("keeps withheld referral outcomes distinct from zero and preserves exact MRR", () => {
+    const base = { currency: "KES" as const, minimumRegistrations: 20, followUpDays: 30, registrations: 20 };
+    const outcomes = { payingOrganizations: 1, conversionBps: 500, newMrrMinor: "9999999999999990" };
+    const html = renderToStaticMarkup(<ReferralBaseline baseline={{ ...base, status: "BASELINE_ONLY", outcomes }} />);
+    expect(html).toContain("KES 99,999,999,999,999.90");
+    expect(html).toContain("5.00%");
+    for (const status of ["FOLLOW_UP_OPEN", "INSUFFICIENT_SAMPLE", "LIMIT_EXCEEDED", "EVIDENCE_CONFLICT"] as const) {
+      const withheld = renderToStaticMarkup(<ReferralBaseline baseline={{ ...base, status, outcomes }} />);
+      expect(withheld.match(/Withheld/g)).toHaveLength(3);
+      expect(withheld).not.toContain("5.00%");
+    }
+    expect(renderToStaticMarkup(<ReferralBaseline baseline={undefined} />)).toContain("Referral evidence unavailable");
+  });
   beforeEach(() => {
     mocks.admin = true;
     mocks.dev = false;

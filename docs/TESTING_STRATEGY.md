@@ -473,3 +473,12 @@ both spend the last campaign allowance, concurrent retry uses the original
 key, and total, contact, day and recipient records reconcile. Check each
 channel's opt-out followed by explicit reinstatement. Controlled adapter
 counts establish local dispatch behavior only.
+
+## Referral baseline verification
+
+Run sales-experiment-baseline unit tests and sales-revenue E2E tests on a
+disposable replica set. Verify the 19/20 threshold, exact follow-up deadline,
+duplicate and truncated evidence, exact minor units, replay, demo exclusion,
+foreign proof, missing claims, campaign isolation and currency selection.
+Sales Revenue rendering and verify:sales-demo must distinguish withheld outcomes
+from zero in the existing responsive workspace.

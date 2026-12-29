@@ -1,6 +1,8 @@
 import { Types, type PipelineStage } from "mongoose";
 import { SalesAttribution } from "../../database/models/SalesCampaign.js";
-import { organizationJoin } from "../platform-control/platform-business.repository.js";
+import { Organization } from "../../database/models/Organization.js";
+import { organizationJoin, organizationScope } from "../platform-control/platform-business.repository.js";
+import { experimentBaseline, registrationLimit, type RegistrationEvidence } from "./sales-experiment-baseline.js";
 import { businessQuery } from "../platform-control/platform-business.schemas.js";
 import { commercialInvoiceEvidenceStages } from "./sales-customer-evidence.repository.js";
 
@@ -214,6 +216,41 @@ export function claimSources(now: Date, paymentOnly = false): PipelineStage[] {
       ),
     );
   return stages;
+}
+
+export async function referralBaseline(from: Date, to: Date, currency: string, now: Date, campaignId?: string) {
+  // Start with indexed registration dates, never the date an attribution job ran.
+  const rows = await Organization.aggregate<RegistrationEvidence>([
+    { $match: { ...organizationScope(live), createdAt: { $gte: from, $lt: to, $lte: now } } },
+    { $project: { createdAt: 1 } },
+    { $lookup: {
+      from: "salesattributions", localField: "_id", foreignField: "organizationId", as: "registrations",
+      pipeline: [{ $match: { milestone: "REGISTERED" } }, { $limit: 2 }, { $project: { ...cohort, sourceOccurredAt: 1 } }],
+    } },
+    { $match: { registrations: { $elemMatch: { status: "ATTRIBUTED",
+      ...(campaignId && { referralCampaignId: new Types.ObjectId(campaignId) }) } } } },
+    { $limit: registrationLimit + 1 },
+    { $lookup: {
+      from: "salestrackinglinks", localField: "registrations.winningLinkId", foreignField: "_id", as: "links",
+      pipeline: [{ $project: { agent: 1, campaignId: 1, leadId: 1 } }, { $limit: 2 }],
+    } },
+    { $lookup: {
+      from: "salesattributions", localField: "_id", foreignField: "organizationId", as: "claims",
+      pipeline: [
+        { $match: { milestone: { $in: ["PAYMENT_VERIFIED", "SUBSCRIPTION_ACTIVATED"] } } },
+        { $limit: 3 }, ...claimSources(now),
+      ] as NonNullable<PipelineStage.Lookup["$lookup"]["pipeline"]>,
+    } },
+    { $lookup: {
+      from: "subscriptioninvoices", localField: "_id", foreignField: "organizationId", as: "firstPaid",
+      pipeline: [{ $match: { status: "PAID" } }, { $sort: { paidAt: 1, _id: 1 } }, { $limit: 1 }, { $project: { _id: 1 } }],
+    } },
+    { $lookup: {
+      from: "subscriptionmovements", localField: "_id", foreignField: "organizationId", as: "firstMovement",
+      pipeline: [{ $sort: { effectiveAt: 1, sequence: 1, _id: 1 } }, { $limit: 1 }, { $project: { _id: 1 } }],
+    } },
+  ]).readConcern("snapshot").option({ maxTimeMS: 15000 });
+  return experimentBaseline(rows, currency, now);
 }
 
 export async function attributionEvidence(

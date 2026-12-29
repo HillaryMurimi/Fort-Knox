@@ -790,3 +790,16 @@ Incompatible queued tool options block with ONBOARDING_TOOL_DENIED.
 Delegated run and approval lists exclude stale scope before pagination.
 Inaccessible run detail returns 404. Requeue after resolving the link or
 assignment. Client request shapes and approval commands are unchanged.
+
+## Revenue referral baseline
+
+The existing audited `GET /api/v1/sales/success/revenue` adds `experimentBaseline`.
+The same platform administrator and SALES_ANALYTICS checks apply. Date and
+optional campaign filters select registrations. Currency selects outcomes.
+The object includes rule `REFERRED_ACTIVATION_30D_V1`, currency, registrations,
+minimumRegistrations, followUpDays, status, outcomes and null winner and
+profitability. BASELINE_ONLY includes payingOrganizations, conversionBps
+and decimal-string newMrrMinor. FOLLOW_UP_OPEN and INSUFFICIENT_SAMPLE
+withhold outcomes. EVIDENCE_CONFLICT and LIMIT_EXCEEDED also withhold the
+registration count. No raw identities are included. See
+[measurement rules](SALES_REVENUE_INTELLIGENCE.md#referral-conversion-baseline).

@@ -72,6 +72,30 @@ const add = (total: Total, amount: bigint) => {
   total.amountMinor = String(BigInt(total.amountMinor) + amount);
 };
 
+export function matchesReferral(
+  row: ClaimEvidence["registrations"][number],
+  link: Candidate["links"][number],
+) {
+  return (
+    link._id instanceof Types.ObjectId &&
+    link.campaignId instanceof Types.ObjectId &&
+    link.leadId instanceof Types.ObjectId &&
+    row.status === "ATTRIBUTED" &&
+    row.reason === "CONSENTED_REFERRAL_AND_VERIFIED_OWNER" &&
+    row.winningLinkId instanceof Types.ObjectId &&
+    row.referralCampaignId instanceof Types.ObjectId &&
+    row.leadId instanceof Types.ObjectId &&
+    link._id.equals(row.winningLinkId) &&
+    Array.isArray(row.evidenceLinkIds) &&
+    row.evidenceLinkIds.some((id) => id instanceof Types.ObjectId && id.equals(link._id)) &&
+    link.campaignId.equals(row.referralCampaignId) &&
+    link.leadId.equals(row.leadId) &&
+    link.agent === row.creditAgent &&
+    agentKeySchema.safeParse(link.agent).success &&
+    (row.creditTeam == null || revenueTeamCode.safeParse(row.creditTeam).success)
+  );
+}
+
 export function allocateCash(rows: Candidate[], cash: Total, now: Date) {
   if (rows.length > limit) return null;
   const groups = new Map<string, Credit>();
@@ -84,18 +108,8 @@ export function allocateCash(rows: Candidate[], cash: Total, now: Date) {
       !link ||
       !invoice ||
       !(row.organizationId instanceof Types.ObjectId) ||
-      !(link.campaignId instanceof Types.ObjectId) ||
-      !(link.leadId instanceof Types.ObjectId) ||
-      row.status !== "ATTRIBUTED" ||
-      row.reason !== "CONSENTED_REFERRAL_AND_VERIFIED_OWNER" ||
-      reconcileAttribution(row, now).status !== "MATCHED" ||
-      !row.evidenceLinkIds?.some((id) => id.equals(link._id)) ||
-      !row.referralCampaignId?.equals(link.campaignId) ||
-      !row.leadId?.equals(link.leadId) ||
-      link.agent !== row.creditAgent ||
-      !agentKeySchema.safeParse(link.agent).success ||
-      (row.creditTeam != null &&
-        !revenueTeamCode.safeParse(row.creditTeam).success)
+      !matchesReferral(row, link) ||
+      reconcileAttribution(row, now).status !== "MATCHED"
     )
       continue;
     // The unique organization/milestone index normally enforces this.
