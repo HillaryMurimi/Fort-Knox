@@ -803,3 +803,22 @@ and decimal-string newMrrMinor. FOLLOW_UP_OPEN and INSUFFICIENT_SAMPLE
 withhold outcomes. EVIDENCE_CONFLICT and LIMIT_EXCEEDED also withhold the
 registration count. No raw identities are included. See
 [measurement rules](SALES_REVENUE_INTELLIGENCE.md#referral-conversion-baseline).
+
+## Revenue experiment designs
+
+Under `/api/v1/sales/success/revenue/experiments`, GET and POST require
+a real platform administrator and SALES_ANALYTICS. Both writes also require
+fresh dual-channel step-up. All successful operations are audited.
+
+- GET accepts only page (1–10000). It returns items, page and hasNext with up
+  to 20 proposals, newest first, including the exact plan, owner, designHash,
+  status, canReview and any completed review. Command identifiers are excluded.
+- POST accepts a UUID commandId and strict design with name, hypothesis,
+  audience, exclusions, control, treatment, currency, baselineSource,
+  baselineBps, minimumLiftBps, enrollmentDays and stopCriteria. Returns 201
+  with id and designHash. Reusing a command with different input returns 409.
+- POST `/{experimentId}/review` accepts designHash, decision (APPROVED or
+  REJECTED) and reason (20–500 trimmed characters). A separate administrator
+  must decide. An exact retry returns the same id and status. Missing designs
+  return 404. Changes or conflicting decisions return 409. Production writes
+  require the unique command index or return 503. No operation launches work.

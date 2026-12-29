@@ -20,6 +20,7 @@ import { WebhookEvent } from '../src/database/models/WebhookEvent.js';
 import { SalesFollowUpPolicy, SalesFollowUp } from '../src/database/models/SalesFollowUp.js';
 import { PropertyOnboardingRequest } from '../src/database/models/PropertyOnboardingRequest.js';
 import { SalesRevenueTarget } from '../src/database/models/SalesRevenueTarget.js';
+import { SalesExperiment } from '../src/database/models/SalesExperiment.js';
 import { SubscriptionMovement } from '../src/database/models/SubscriptionMovement.js';
 await connectDatabase();
 try {
@@ -28,6 +29,7 @@ try {
   await SalesFollowUpPolicy.createIndexes(); await SalesFollowUp.createIndexes();
   await PropertyOnboardingRequest.createIndexes();
   await SalesRevenueTarget.createIndexes();
+  await SalesExperiment.createIndexes();
   await SubscriptionMovement.createIndexes();
   for (const [key, options] of Organization.schema.indexes())
     if (options.name?.startsWith("guided_pilot_"))

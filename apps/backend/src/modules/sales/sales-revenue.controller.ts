@@ -5,6 +5,9 @@ import { SalesRevenueService } from './sales-revenue.service.js';
 import { objectId } from './sales-success.schemas.js';
 function auth(req: Request) { if (!req.auth) throw new AppError(401, 'AUTH_REQUIRED', 'Authentication required'); return req.auth; }
 export async function overview(req: Request, res: Response) { res.json(apiResponse(await SalesRevenueService.overview(auth(req), req.query))); }
+export async function designs(req: Request, res: Response) { res.json(apiResponse(await SalesRevenueService.designs(auth(req), req.query))); }
+export async function propose(req: Request, res: Response) { res.status(201).json(apiResponse(await SalesRevenueService.propose(auth(req), req.body))); }
+export async function reviewDesign(req: Request, res: Response) { res.json(apiResponse(await SalesRevenueService.reviewDesign(auth(req), objectId.parse(req.params.experimentId), req.body))); }
 export async function list(req: Request, res: Response) { res.json(apiResponse(await SalesRevenueService.list(auth(req), req.query))); }
 export async function view(req: Request, res: Response) { res.json(apiResponse(await SalesRevenueService.view(auth(req), objectId.parse(req.params.targetId)))); }
 export async function create(req: Request, res: Response) { res.status(201).json(apiResponse(await SalesRevenueService.create(auth(req), req.body))); }

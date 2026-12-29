@@ -492,3 +492,13 @@ dependencies. Confirm that production entries are unchanged. Run both
 `npm audit --omit=dev --audit-level=moderate` in each app. Compare lint
 diagnostics by file, line, rule and message. Check clean installs on the
 Node version used by Quality and retain the existing lint rules.
+
+## Experiment proposals and reviews
+
+Use the sales-experiment.schemas unit suite for variant validation and
+sample bounds. The sales-revenue replica-set suite covers command races,
+stale step-up, role and switch denial, independent decisions, digest drift,
+owner revocation, audit rollback and absence of jobs or outbound effects.
+Revenue rendering tests exercise decision visibility. The sales browser
+journey submits a synthetic design and verifies the sample and self-review
+restriction before the existing responsive checks.

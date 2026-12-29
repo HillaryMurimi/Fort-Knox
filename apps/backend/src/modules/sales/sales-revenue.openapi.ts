@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { proposeExperiment, reviewExperiment } from './sales-experiment.schemas.js';
 import { attributionReviewQuery } from './sales-revenue.schemas.js';
 import { createRevenueTargetSchema, updateRevenueTargetSchema, revenueQuerySchema, revenueTargetPageSchema, revenueHistoryQuery, revenueMovementQuery } from './sales-revenue.schemas.js';
 const responses = { '200': { description: 'Evidence-scoped revenue or target result; amounts are decimal minor-unit strings, unavailable actuals are null' }, '201': { description: 'Target recorded' }, '400': { description: 'Invalid date, policy or campaign' }, '401': { description: 'Authentication required' }, '403': { description: 'Platform admin required; writes require fresh dual-channel step-up' }, '404': { description: 'Target not found' }, '409': { description: 'Command or revision conflict' }, '503': { description: 'SALES_ANALYTICS disabled or production indexes missing' } };
@@ -7,6 +8,17 @@ const op = (summary: string, body?: z.ZodType, query?: z.ZodObject, target = fal
   ...(body ? { requestBody: { required: true, content: { 'application/json': { schema: z.toJSONSchema(body) } } } } : {}),
 });
 export const salesRevenuePaths = {
+  '/sales/success/revenue/experiments': {
+    get: { ...op('List platform experiment designs', undefined, revenueTargetPageSchema),
+      description: 'Audited SUPER_ADMIN read with SALES_ANALYTICS. Returns items, page and hasNext. Up to 20 immutable proposals with server-computed sample per arm, designHash, decision and canReview.' },
+    post: { ...op('Submit a zero-spend experiment design for independent review', proposeExperiment),
+      responses: { ...responses, '201': { description: 'Returns id and designHash. Replaying the same command returns the original proposal.' } } },
+  },
+  '/sales/success/revenue/experiments/{experimentId}/review': { post: {
+    ...op('Approve or reject an exact design as another platform administrator', reviewExperiment),
+    parameters: [{ in: 'path', name: 'experimentId', required: true, schema: { type: 'string', pattern: '^[a-fA-F0-9]{24}$' } }],
+    description: 'Requires SALES_ANALYTICS and fresh dual-channel step-up. Returns id and terminal status. Grants no execution, spending or enrollment authority.',
+  } },
   '/sales/success/revenue/attribution-reconciliation': { get: {
     ...op('Review retained commercial attribution against original sources', undefined, attributionReviewQuery),
     description: 'Audited SUPER_ADMIN read with SALES_ANALYTICS. Up to 20 LIVE claims per snapshot in descending ID order. Pass nextCursor as after. Optional organizationId limits scope. Each item reports MATCHED or REVIEW_REQUIRED with issue codes and scoped source IDs. reviewCount covers this page only. No financial allocation, historical backfill or contact authority.',

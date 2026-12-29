@@ -127,3 +127,49 @@ assignment unit, minimum effect, sample calculation, observation and stop
 rules, exclusions, costs, budget and reviewer. Require verifiable assignment,
 exposure and complete follow-up in each arm. No such allocation is inferred
 from campaigns, referrals, message acceptance, replies or agent credit.
+
+## Governed experiment designs
+
+The Revenue workspace supports immutable design proposals for a future
+two-group comparison. An approved proposal carries no execution or budget
+authority. It cannot enroll a customer, publish a variant, send a message,
+change a quota, spend money or record an experimental result.
+
+The proposing platform administrator owns the design. A different platform
+administrator must review its exact digest. A decision is final. To change
+the hypothesis, population, assumptions or variants, submit a new proposal.
+Record planning assumptions in the baseline source field. No claim about
+historical performance is inferred from that field. Keep personal information
+and credentials out of proposal and review text.
+
+### Planning method v1
+
+The unit is a referred organization with equal allocation. The primary endpoint
+is verified paid activation within 30 days of registration in the selected
+currency. New MRR is secondary. The budget is zero. Enrollment would stop at
+the planned sample or the stated duration (1–90 days), whichever comes first.
+Follow-up must mature for every organization. Safety criteria are written into
+the plan for review. No scheduler or enrollment process runs from this record.
+
+The planning inputs are integer basis points for assumed control conversion
+and the smallest meaningful absolute increase. Both proportions must be
+strictly between zero and one. For control probability p, proposed probability
+q and their mean m, the equal-group normal approximation uses a two-sided
+5% significance level and 80% power. The per-group size is the ceiling of
+
+```text
+((1.95996398454 × sqrt(2m(1−m)) + 0.84162123357 × sqrt(p(1−p)+q(1−q))) / (q−p))²
+```
+
+See the [two-sample proportion power calculation in R](https://github.com/wch/r-source/blob/trunk/src/library/stats/R/power.R).
+The design applies two extra floors per group, 20 organizations and enough
+observations for at least ten expected events and ten expected non-events
+in each group. A 10% baseline and a five percentage point minimum lift require
+686 per group. This estimate assumes independent observations, a single
+fixed-horizon comparison and complete follow-up. It does not account for
+attrition, clustering, repeated testing or multiple endpoints. It cannot
+establish significance, a winner or profitability. The descriptive baseline
+has different sample requirements.
+
+Verified assignment, actual exposure, consent at execution, attrition and
+stop enforcement require separate implementation and authorization.

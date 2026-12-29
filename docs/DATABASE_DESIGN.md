@@ -747,3 +747,18 @@ backfill. Regenerate legacy pending recommendations. Publication and approval
 increment the linked SalesLead version key in the transaction without changing
 customer activity time or business revision. Approval lists join the origin
 run by indexed ID before delegated pagination. No new collection or index.
+
+## SalesExperiment
+
+Platform-owned experiment designs contain no organization assignments or
+exposure rows. The immutable plan and digest bind the proposer and command
+to the validated design and derived sample. The only transition is from
+PENDING_REVIEW to APPROVED or REJECTED with reviewer, time and reason.
+Retain the proposal and review together. Audit writes share the transaction.
+
+Before enabling writes in an authorized environment, run
+`npm --prefix apps/backend run sales:create-indexes` from the repository
+root with the intended backend database configuration. This installs the
+unique requestedBy and commandId index `sales_experiment_command_unique`
+and the descending createdAt and _id list index. The existing command also
+installs other sales indexes. No existing records require backfill.

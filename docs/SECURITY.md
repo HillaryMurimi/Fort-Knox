@@ -368,3 +368,14 @@ delivery inside a transaction. There is no atomic transaction with a remote
 provider. Suppression cannot recall a request already handed off, and a
 late change after authorization can race that handoff. See
 [final outreach authorization](AI_SALES_CONTINUATION.md#m5-final-outreach-authorization).
+
+## Experiment design approval
+
+Sales analytics access and platform administrator authority apply to every
+design operation. Both submission and review require fresh dual-channel
+administrator verification. The proposer cannot approve or reject their own
+plan. Approval checks that the owner remains active and authorized. Decisions
+compare the submitted digest to both the stored digest and the digest of the
+persisted payload. Status updates and audit writes commit together. Audit
+metadata omits the proposal narrative and review text. No customer authorization,
+spending authority, variant assignment or contact permission follows from approval.

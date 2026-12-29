@@ -77,6 +77,7 @@ export const statusGroups = {
     "CHANGES_REQUESTED",
     "MATCH_SUGGESTED",
     "LINK_PENDING_REVIEW",
+    "PENDING_REVIEW",
     "REVIEW",
     "APPROVAL_REQUIRED",
     "AWAITING_APPROVAL",

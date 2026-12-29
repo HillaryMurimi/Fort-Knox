@@ -21,6 +21,20 @@ import { attributionEvidence, referralBaseline } from './sales-attribution-recon
 import { reconcileAttribution } from './sales-attribution-reconciliation.js';
 import { RevenueHistoryRepository } from './revenue-history.repository.js';
 import { deriveRevenueHistory } from './revenue-history.calculations.js';
+import { experiments } from './sales-experiment.repository.js';
+import { experimentPlan, proposeExperiment, reviewExperiment } from './sales-experiment.schemas.js';
+import { payloadHash } from './sales-agent.service.js';
+
+async function experimentWrite(auth: AuthenticatedUser) {
+  await access(auth);
+  assertFreshAdmin(auth);
+  if (env.NODE_ENV !== 'production') return;
+  const indexes = await experiments.indexes().catch(() => []);
+  if (!indexes.some(i => i.unique && !i.sparse && !i.partialFilterExpression &&
+    i.name === 'sales_experiment_command_unique' && Object.keys(i.key).length === 2 &&
+    i.key.requestedBy === 1 && i.key.commandId === 1))
+    throw new AppError(503, 'SALES_INDEXES_REQUIRED', 'Install sales experiment command indexes');
+}
 
 export async function assertRevenueIndexes() {
   if (env.NODE_ENV !== 'production') return;
@@ -40,6 +54,72 @@ async function validateScope(policy: RevenueTargetPolicy) {
   if (policy.scope === 'CAMPAIGN' && !await targets.campaignExists(policy.scopeId!)) throw new AppError(400, 'CAMPAIGN_NOT_FOUND', 'Select an existing campaign');
 }
 export class SalesRevenueService {
+  static async designs(auth: AuthenticatedUser, raw: unknown) {
+    await access(auth);
+    const { page } = revenueTargetPageSchema.parse(raw);
+    const result = await experiments.list(page);
+    await AuditService.record({ actorUserId: auth.userId, action: 'sales.experiment.listed', resourceType: 'SalesExperiment',
+      metadata: { page, count: result.items.length } });
+    return { ...result, items: result.items.map(item => ({
+      ...item, canReview: item.status === 'PENDING_REVIEW' && !item.requestedBy.equals(auth.userId),
+    })) };
+  }
+
+  static async propose(auth: AuthenticatedUser, raw: unknown) {
+    await experimentWrite(auth);
+    const { commandId, design } = proposeExperiment.parse(raw);
+    const plan = experimentPlan(design), requestedBy = auth.userId;
+    const designHash = payloadHash({ commandId, owner: String(requestedBy), plan });
+    const replay = async () => {
+      const prior = await experiments.command(requestedBy, commandId);
+      if (!prior) return null;
+      if (prior.designHash !== designHash) throw new AppError(409, 'COMMAND_CONFLICT', 'This command already has another design');
+      return { id: String(prior._id), designHash };
+    };
+    const prior = await replay();
+    if (prior) return prior;
+    try {
+      return await salesTransaction(async session => {
+        const [record] = await experiments.create({ requestedBy, commandId, designHash, plan }, session);
+        if (!record) throw new AppError(500, 'DESIGN_WRITE_FAILED', 'Could not record experiment');
+        await AuditService.record({ actorUserId: requestedBy, action: 'sales.experiment.proposed', resourceType: 'SalesExperiment',
+          resourceId: record._id, metadata: { designHash, perArm: plan.perArm, version: plan.version } }, session);
+        return { id: String(record._id), designHash };
+      });
+    } catch (error) {
+      if (error && typeof error === 'object' && 'code' in error && error.code === 11000) {
+        const prior = await replay();
+        if (prior) return prior;
+      }
+      throw error;
+    }
+  }
+
+  static async reviewDesign(auth: AuthenticatedUser, id: string, raw: unknown) {
+    await experimentWrite(auth);
+    objectId.parse(id);
+    const { decision, designHash, reason } = reviewExperiment.parse(raw);
+    return salesTransaction(async session => {
+      const record = await experiments.load(id, session);
+      if (!record) throw new AppError(404, 'DESIGN_NOT_FOUND', 'Experiment design not found');
+      if (record.requestedBy.equals(auth.userId))
+        throw new AppError(403, 'INDEPENDENT_REVIEW_REQUIRED', 'A different platform administrator must review this design');
+      if (record.designHash !== designHash || payloadHash({ commandId: record.commandId, owner: String(record.requestedBy), plan: record.plan }) !== designHash)
+        throw new AppError(409, 'DESIGN_CHANGED', 'The proposed design no longer matches the reviewed evidence');
+      if (record.status === decision && record.reviewedBy?.equals(auth.userId) && record.reason === reason)
+        return { id, status: decision };
+      if (record.status !== 'PENDING_REVIEW')
+        throw new AppError(409, 'DESIGN_DECIDED', 'This design has already been reviewed');
+      if (decision === 'APPROVED' && !await experiments.currentOwner(record.requestedBy, session))
+        throw new AppError(409, 'DESIGN_OWNER_INACTIVE', 'The proposing administrator is no longer authorized');
+      if (!await experiments.decide(id, designHash, auth.userId, decision, reason, session))
+        throw new AppError(409, 'DESIGN_CHANGED', 'Reload before reviewing');
+      await AuditService.record({ actorUserId: auth.userId, action: 'sales.experiment.reviewed', resourceType: 'SalesExperiment',
+        resourceId: record._id, metadata: { decision, designHash, requestedBy: record.requestedBy } }, session);
+      return { id, status: decision };
+    });
+  }
+
   static async reconcileClaims(auth: AuthenticatedUser, raw: unknown) {
     await access(auth);
     const selection = attributionReviewQuery.parse(raw);

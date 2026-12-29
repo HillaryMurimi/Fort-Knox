@@ -124,3 +124,11 @@ The [lint toolchain update](completion-reports/2026-12-29-m5-lint-dependencies.m
 cleared the outstanding moderate findings in both lockfiles. Production
 dependency entries stayed unchanged. M5 still needs experiment assignment
 and exposure verification and a final integration review before M6.
+
+## M5 independent design review
+
+[Experiment designs](SALES_REVENUE_INTELLIGENCE.md#governed-experiment-designs)
+now require an independent decision on the fixed design, per-group sample,
+assumptions and safety criteria. Next, verify assignment and exposure evidence
+under controlled conditions. No customer enrollment, communications or
+spending are authorized by design review. M5 acceptance remains open.

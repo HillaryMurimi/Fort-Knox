@@ -19,6 +19,7 @@ import { OrganizationContract } from "../../src/database/models/OrganizationCont
 import { SubscriptionInvoice } from "../../src/database/models/SubscriptionInvoice.js";
 import { BillingEvent } from "../../src/database/models/BillingEvent.js";
 import { SalesRevenueTarget } from "../../src/database/models/SalesRevenueTarget.js";
+import { SalesExperiment } from "../../src/database/models/SalesExperiment.js";
 import { SubscriptionMovement } from "../../src/database/models/SubscriptionMovement.js";
 import { SalesAttribution, SalesTrackingLink } from "../../src/database/models/SalesCampaign.js";
 import { PlatformSwitch } from "../../src/database/models/PlatformSwitch.js";
@@ -65,6 +66,7 @@ describe.skipIf(!process.env.RUN_E2E)(
         SubscriptionInvoice,
         BillingEvent,
         SalesRevenueTarget,
+        SalesExperiment,
         SubscriptionMovement,
         SalesAttribution,
         PlatformSwitch,
@@ -247,6 +249,104 @@ describe.skipIf(!process.env.RUN_E2E)(
         expect(result.allocation).toEqual({ assigned: { amountMinor: "0", count: 0 }, unassigned: result.cash, credits: [] });
       },
     );
+    const experimentPath = base + "/experiments";
+    const design = {
+      name: "Guided setup", hypothesis: "A shorter first checklist improves paid activation.",
+      audience: "Newly referred organizations", exclusions: "Existing paid accounts",
+      control: "Full checklist", treatment: "Short checklist", currency: "KES",
+      baselineSource: "Predeclared planning assumption", baselineBps: 1000, minimumLiftBps: 500,
+      enrollmentDays: 30, stopCriteria: "Suspend on evidence loss or consent failure.",
+    };
+    async function secondReviewer() {
+      const user = await User.create({ phone: "+254700009103", email: "second-admin@example.test",
+        firstName: "Independent", lastName: "Reviewer", isPlatformAdmin: true });
+      return { auth: { ...admin, userId: user._id }, access: await completedAdminFixture(user._id) };
+    }
+    it("requires independent exact-design review and records one decision without launching work", async () => {
+      const reviewer = await secondReviewer(), input = { commandId: randomUUID(), design };
+      const submit = () => request(app).post(experimentPath).auth(token, { type: "bearer" }).send(input);
+      const [one, two] = await Promise.all([submit(), submit()]);
+      expect([one.status, two.status]).toEqual([201, 201]);
+      const { id, designHash } = one.body.data;
+      expect(two.body.data).toEqual({ id, designHash });
+      expect(await SalesExperiment.countDocuments()).toBe(1);
+      await expect(service.propose(admin, { ...input, design: { ...design, enrollmentDays: 31 } }))
+        .rejects.toMatchObject({ code: "COMMAND_CONFLICT" });
+      const listing = await request(app).get(experimentPath).auth(reviewer.access, { type: "bearer" }).expect(200);
+      expect(listing.body.data).toMatchObject({ page: 1, hasNext: false, items: [{
+        designHash, status: "PENDING_REVIEW", canReview: true, plan: { design, perArm: 686, budgetMinor: "0", followUpDays: 30 },
+      }] });
+      expect(listing.text).not.toContain(input.commandId);
+      expect((await service.designs(admin, {})).items[0]?.canReview).toBe(false);
+      const url = experimentPath + "/" + id + "/review";
+      const body = { designHash, decision: "APPROVED", reason };
+      await request(app).post(url).auth(token, { type: "bearer" }).send(body).expect(403);
+      await request(app).post(url).auth(reviewer.access, { type: "bearer" }).send({ ...body, designHash: "0".repeat(64) }).expect(409);
+      await request(app).post(url).auth(reviewer.access, { type: "bearer" }).send(body).expect(200);
+      await request(app).post(url).auth(reviewer.access, { type: "bearer" }).send(body).expect(200);
+      await expect(service.reviewDesign(reviewer.auth, id, { ...body, decision: "REJECTED" }))
+        .rejects.toMatchObject({ code: "DESIGN_DECIDED" });
+      expect(await SalesExperiment.findById(id)).toMatchObject({ status: "APPROVED", reason, reviewedBy: reviewer.auth.userId });
+      for (const action of ["proposed", "reviewed"]) {
+        const logs = await AuditLog.find({ action: "sales.experiment." + action });
+        expect(logs).toHaveLength(1);
+        expect(JSON.stringify(logs)).not.toContain(design.hypothesis);
+      }
+      for (const name of ["jobs", "salesmessages", "salescampaigns", "notifications"])
+        expect(await mongoose.connection.collection(name).countDocuments()).toBe(0);
+    });
+
+    it("fails closed for unauthorized, stale, malformed and disabled experiment commands", async () => {
+      const input = { commandId: randomUUID(), design };
+      await request(app).get(experimentPath).expect(401);
+      await request(app).post(experimentPath).send(input).expect(401);
+      await request(app).get(experimentPath).auth(token, { type: "bearer" }).query({ organizationId: new Types.ObjectId().toString() }).expect(400);
+      const landlord = { ...admin, isPlatformAdmin: false };
+      await expect(service.designs(landlord, {})).rejects.toMatchObject({ statusCode: 403 });
+      await expect(service.propose(landlord, input)).rejects.toMatchObject({ statusCode: 403 });
+      await expect(service.reviewDesign(landlord, String(new Types.ObjectId()), {})).rejects.toMatchObject({ statusCode: 403 });
+      await expect(service.propose({ ...admin, mfaVerifiedAt: new Date(0) }, input)).rejects.toMatchObject({ code: "FRESH_AUTH_REQUIRED" });
+      await expect(service.reviewDesign({ ...admin, adminDualChannel: false }, String(new Types.ObjectId()), {})).rejects.toMatchObject({ code: "FRESH_AUTH_REQUIRED" });
+      for (const altered of [{ budgetMinor: "10" }, { perArm: 1 }, { treatment: "FULL   checklist" }, { minimumLiftBps: 9000 }])
+        await request(app).post(experimentPath).auth(token, { type: "bearer" }).send({ ...input, design: { ...design, ...altered } }).expect(400);
+      await PlatformSwitch.updateOne({ key: "SALES_ANALYTICS" }, { $set: { enabled: false, mode: "OFF" } });
+      await expect(service.propose(admin, input)).rejects.toMatchObject({ code: "SERVICE_DISABLED" });
+      await expect(service.designs(admin, {})).rejects.toMatchObject({ code: "SERVICE_DISABLED" });
+      await expect(service.reviewDesign(admin, String(new Types.ObjectId()), {})).rejects.toMatchObject({ code: "SERVICE_DISABLED" });
+      expect(await SalesExperiment.countDocuments()).toBe(0);
+    });
+
+    it("rejects changed stored evidence or lost owner privileges", async () => {
+      const { auth } = await secondReviewer();
+      const { id, designHash } = await service.propose(admin, { commandId: randomUUID(), design });
+      const body = { decision: "APPROVED", reason, designHash };
+      await User.updateOne({ _id: admin.userId }, { $set: { isPlatformAdmin: false } });
+      await expect(service.reviewDesign(auth, id, body)).rejects.toMatchObject({ code: "DESIGN_OWNER_INACTIVE" });
+      await SalesExperiment.collection.updateOne({ _id: new Types.ObjectId(id) }, { $set: { "plan.perArm": 1 } });
+      await expect(service.reviewDesign(auth, id, body)).rejects.toMatchObject({ code: "DESIGN_CHANGED" });
+      expect((await SalesExperiment.findById(id))?.status).toBe("PENDING_REVIEW");
+    });
+
+    it("rolls back on audit loss and serializes competing terminal decisions", async () => {
+      const { auth } = await secondReviewer();
+      const input = { commandId: randomUUID(), design };
+      const audit = vi.spyOn(AuditService, "record");
+      try {
+        audit.mockRejectedValueOnce(new Error("Audit unavailable"));
+        await expect(service.propose(admin, input)).rejects.toThrow("Audit unavailable");
+        expect(await SalesExperiment.countDocuments()).toBe(0);
+        const { id, designHash } = await service.propose(admin, input);
+        audit.mockRejectedValueOnce(new Error("Audit unavailable"));
+        await expect(service.reviewDesign(auth, id, { designHash, decision: "APPROVED", reason })).rejects.toThrow("Audit unavailable");
+        expect((await SalesExperiment.findById(id))?.status).toBe("PENDING_REVIEW");
+        const outcomes = await Promise.allSettled(["REJECTED", "APPROVED"].map(decision =>
+          service.reviewDesign(auth, id, { designHash, decision, reason })));
+        expect(outcomes.filter(o => o.status === "fulfilled")).toHaveLength(1);
+        expect(outcomes.find(o => o.status === "rejected")).toMatchObject({ reason: { code: "DESIGN_DECIDED" } });
+        expect(await AuditLog.countDocuments({ action: "sales.experiment.reviewed" })).toBe(1);
+      } finally { audit.mockRestore(); }
+    });
+
     const started = new Date("2026-11-01T09:30:00Z");
     const baselineQuery = { from: "2026-11-01", to: "2026-11-30", currency: "KES" };
     async function converted(currency = "KES") {

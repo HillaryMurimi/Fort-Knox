@@ -24,6 +24,7 @@ describe("domain-aware status semantics", () => {
     ["UNLINKED", "sales", "neutral"],
     ["MATCH_SUGGESTED", "sales", "review"],
     ["LINK_PENDING_REVIEW", "sales", "review"],
+    ["PENDING_REVIEW", "sales", "review"],
     ["LINKED", "sales", "success"],
     ["LINK_REJECTED", "sales", "failed"],
     ["CONFLICT", "sales", "blocked"],

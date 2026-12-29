@@ -1616,3 +1616,10 @@ Experiment assignment, exposure verification and final M5 acceptance remain open
 Verified implementation `7b9a1c579f877b2717ce628509fc1eac8cad1cdb` on remote main.
 [Quality 52545173416](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/52545173416) passed backend, frontend and Coolify images on the exact SHA.
 The clean installs and lint steps passed on Node 22.
+
+## 2026-12-29 — M5 experiment proposal and review
+
+Revenue supports zero-budget plans, server-calculated per-group samples and
+independent review of the exact proposal. See the
+[completion report](completion-reports/2026-12-29-experiment-design-review.md).
+No assignments, exposure collection, outreach or deployment were activated.

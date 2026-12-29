@@ -123,8 +123,54 @@ export interface AttributionReview {
     billingEventId: string | null;
   }[];
 }
+export interface ExperimentDesign {
+  name: string;
+  hypothesis: string;
+  audience: string;
+  exclusions: string;
+  control: string;
+  treatment: string;
+  currency: Currency;
+  baselineSource: string;
+  baselineBps: number;
+  minimumLiftBps: number;
+  enrollmentDays: number;
+  stopCriteria: string;
+}
+export type DesignDecision = "APPROVED" | "REJECTED";
+export interface ExperimentRecord {
+  _id: string;
+  createdAt: string;
+  requestedBy: string;
+  status: "PENDING_REVIEW" | DesignDecision;
+  designHash: string;
+  canReview: boolean;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  reason?: string;
+  plan: {
+    design: ExperimentDesign;
+    perArm: number;
+    followUpDays: number;
+    alphaBps: number;
+    powerBps: number;
+    budgetMinor: string;
+    version: number;
+  };
+}
+
 const base = "/sales/success/revenue";
 export const revenueClient = {
+  experiments: (page: number) =>
+    api<{ items: ExperimentRecord[]; page: number; hasNext: boolean }>(`${base}/experiments?page=${page}`),
+  propose: (commandId: string, design: ExperimentDesign) =>
+    api<{ id: string; designHash: string }>(`${base}/experiments`, {
+      method: "POST", body: JSON.stringify({ commandId, design }),
+    }),
+  decide: (id: string, designHash: string, decision: DesignDecision, reason: string) =>
+    api<{ id: string; status: DesignDecision }>(`${base}/experiments/${id}/review`, {
+      method: "POST", body: JSON.stringify({ decision, designHash, reason }),
+    }),
   reconcileClaims: (organizationId: string, after?: string) => {
     const query = new URLSearchParams();
     if (organizationId) query.set("organizationId", organizationId);

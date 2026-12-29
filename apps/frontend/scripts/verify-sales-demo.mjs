@@ -348,6 +348,20 @@ try {
   const allocation = page.getByRole('region', { name: 'Acquisition cash by agent and team' });
   await allocation.getByText('Unallocated', { exact: true }).waitFor();
   await allocation.getByText('No verified assignments in this period.').waitFor();
+  const experimentPanel = page.getByRole('region', { name: 'A/B experiment designs', exact: true });
+  await experimentPanel.getByRole('button', { name: 'New design' }).click();
+  for (const [name, value] of Object.entries({
+    name: 'Browser setup comparison', hypothesis: 'A shorter checklist improves paid activation.',
+    audience: 'New referral registrations', exclusions: 'Existing paying organizations',
+    control: 'Full checklist', treatment: 'Short checklist', baselineSource: 'Planning assumption for review',
+    stopCriteria: 'Stop on missing evidence or consent change.', baselineBps: '1000', minimumLiftBps: '500',
+    enrollmentDays: '30',
+  })) await experimentPanel.locator('[name="' + name + '"]').fill(value);
+  await experimentPanel.getByRole('button', { name: 'Submit design', exact: true }).click();
+  await experimentPanel.locator('summary').getByText('Browser setup comparison', { exact: true }).click();
+  await experimentPanel.getByText('686 organizations per group', { exact: true }).waitFor();
+  await experimentPanel.getByText(/different platform administrator/).waitFor();
+  assert.equal(await experimentPanel.getByRole('button', { name: 'Record decision' }).count(), 0);
   await page.getByRole('button', { name: 'New target', exact: true }).click();
   await page.getByLabel('Target name', { exact: true }).fill('Browser verified collections');
   await page.getByLabel('Calendar period start (Nairobi)', { exact: true }).fill('2020-01-01');
@@ -1103,6 +1117,7 @@ try {
     JSON.stringify({
       status: "PASSED",
       journeys: [
+        'fixed-sample experiment proposal and independent review boundary',
         'verified revenue review: queued Job, retained source drill-down, exact-evidence internal approval and no outbound',
         'revenue target creation, exact stretch amounts, audited revision and unavailable historical MRR',
         "Control state transitions",

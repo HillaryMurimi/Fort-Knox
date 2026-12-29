@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { DesignReview } from "@/components/sales/sales-experiments";
+import type { ExperimentRecord } from "@/lib/data/sales-revenue";
 import {
   SalesRevenue,
   CashAllocation,
@@ -83,6 +85,25 @@ const detail: TargetDetail = {
   history: [],
 };
 describe("Revenue UI and exact financial presentation", () => {
+  it("shows the fixed design and restricts the final decision form to an independent reviewer", () => {
+    const item: ExperimentRecord = {
+      _id: "id", canReview: false, status: "PENDING_REVIEW", requestedBy: "author",
+      createdAt: "2026-12-29T10:00:00Z", designHash: "a".repeat(64),
+      plan: { version: 1, perArm: 686, budgetMinor: "0", alphaBps: 500, powerBps: 8000, followUpDays: 30,
+        design: { name: "Setup", control: "Existing checklist", treatment: "Short checklist",
+          currency: "KES", audience: "Referrals", exclusions: "Existing accounts",
+          hypothesis: "Shorter improves conversion", baselineBps: 1000, minimumLiftBps: 500,
+          enrollmentDays: 30, baselineSource: "Assumption", stopCriteria: "Stop for missing proof" } },
+    };
+    const render = () => renderToStaticMarkup(<DesignReview item={item} saved={vi.fn()} />);
+    expect(render()).toContain("686 organizations per group");
+    expect(render()).not.toContain("Record decision");
+    item.canReview = true;
+    expect(render()).toContain("Approve design only");
+    expect(render()).toContain(item.designHash);
+    item.status = "REJECTED";
+    expect(render()).not.toContain("Record decision");
+  });
   it("keeps withheld referral outcomes distinct from zero and preserves exact MRR", () => {
     const base = { currency: "KES" as const, minimumRegistrations: 20, followUpDays: 30, registrations: 20 };
     const outcomes = { payingOrganizations: 1, conversionBps: 500, newMrrMinor: "9999999999999990" };

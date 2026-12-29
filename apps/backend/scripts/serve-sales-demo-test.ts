@@ -96,6 +96,7 @@ for (const name of [
   "SalesAgentApproval",
   "Job",
   "SalesRevenueTarget",
+  "SalesExperiment",
   "SalesDemoSession",
   "SalesValueEvent",
   "Property",
