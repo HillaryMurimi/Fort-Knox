@@ -1,6 +1,14 @@
 # M5 experiment design and independent review
 
-Prepared 2026-12-29 19:03 (Africa/Nairobi). Local verification complete.
+Prepared 2026-12-29 19:03 (Africa/Nairobi). Local and hosted verification complete.
+
+## Delivery evidence
+
+Verified remote main at [`83a54a629a74981a3d0e116ec1056de114a62410`](https://github.com/HillaryMurimi/Fort-Knox/commit/83a54a629a74981a3d0e116ec1056de114a62410) on 2026-12-29 19:10 (Africa/Nairobi). [Quality 52559183396](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/52559183396) passed on this exact implementation SHA.
+
+- [backend](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/52559183396/job/162621549544) passed 634 unit tests, 524 E2E tests, the production build and static release certification.
+- [frontend](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/52559183396/job/162621550245) passed 359 tests, the production build, status checks and both browser journeys. The sales run recorded zero console errors.
+- [coolify-images](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/52559183396/job/162621550046) passed image builds and synthetic smoke tests without deployment.
 
 ## Outcome
 
