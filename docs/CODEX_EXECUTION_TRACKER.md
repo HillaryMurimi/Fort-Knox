@@ -1604,3 +1604,11 @@ Verified implementation `4171fc35725deb4afaca4a5cd187d4042a47b5fd` on remote mai
 [Quality 52537650566](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/52537650566) passed backend, frontend and Coolify images on that exact SHA.
 M5 continues with development dependency review and requirements for
 approved variant assignment and measurement before any comparative claims.
+
+## 2026-12-29 — M5 lint dependency review
+
+Updated the backend ESLint and both TypeScript ESLint dependency trees within
+the existing ranges. The affected development paths now use minimatch 11.0.30.
+Production and development audits returned zero findings in both apps.
+See the [completion report](completion-reports/2026-12-29-m5-lint-dependencies.md).
+Experiment assignment, exposure verification and final M5 acceptance remain open.

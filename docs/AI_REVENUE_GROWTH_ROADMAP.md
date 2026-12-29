@@ -116,4 +116,11 @@ The [referral baseline](SALES_REVENUE_INTELLIGENCE.md#referral-conversion-baseli
 defines a 30-day descriptive outcome and minimum reporting sample. It does
 not supply randomized assignments, verified exposures or causal estimates.
 Before any comparative claims, verify the approved design and sample requirements
-for each arm. Development dependency review remains open before M6.
+for each arm.
+
+## M5 development dependency review
+
+The [lint toolchain update](completion-reports/2026-12-29-m5-lint-dependencies.md)
+cleared the outstanding moderate findings in both lockfiles. Production
+dependency entries stayed unchanged. M5 still needs experiment assignment
+and exposure verification and a final integration review before M6.

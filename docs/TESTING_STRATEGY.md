@@ -482,3 +482,13 @@ duplicate and truncated evidence, exact minor units, replay, demo exclusion,
 foreign proof, missing claims, campaign isolation and currency selection.
 Sales Revenue rendering and verify:sales-demo must distinguish withheld outcomes
 from zero in the existing responsive workspace.
+
+## Lint dependency verification
+
+For changes limited to development tooling, compare both lockfiles to the
+pre-change commit. Check added, removed and changed entries, including nested
+dependencies. Confirm that production entries are unchanged. Run both
+`npm audit --include=dev --audit-level=moderate` and
+`npm audit --omit=dev --audit-level=moderate` in each app. Compare lint
+diagnostics by file, line, rule and message. Check clean installs on the
+Node version used by Quality and retain the existing lint rules.
