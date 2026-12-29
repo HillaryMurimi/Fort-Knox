@@ -1,6 +1,14 @@
 # M5 outreach dispatch controls
 
-Prepared 2026-12-29 12:28 (Africa/Nairobi). Local verification complete.
+Prepared 2026-12-29 12:28 (Africa/Nairobi). Local and hosted verification complete.
+
+## Delivery evidence
+
+Verified remote main at [`d492716c917cde2b1bc9226acb027aafb15512b1`](https://github.com/HillaryMurimi/Fort-Knox/commit/d492716c917cde2b1bc9226acb027aafb15512b1) on 2026-12-29 at 12:36 (Africa/Nairobi). [Quality 52491369202](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/52491369202) passed on that exact implementation SHA.
+
+- [backend](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/52491369202/job/162390102433) passed 629 unit tests, 514 transaction-enabled E2E tests, the build and static certification.
+- [frontend](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/52491369202/job/162390102139) passed 356 tests, the build, status checks and both browser journeys. The sales browser run reported zero console errors.
+- [coolify-images](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/52491369202/job/162390102496) built and smoke-tested the images with synthetic services. No deployment was performed.
 
 ## What changed
 
