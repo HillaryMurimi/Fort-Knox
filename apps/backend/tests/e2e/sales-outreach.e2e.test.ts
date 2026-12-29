@@ -110,6 +110,151 @@ describe.skipIf(!process.env.RUN_E2E)('Approved consent-bound sales email delive
     expect((await SalesMessage.findById(draft.id))?.status).toBe('SUPPRESSED');
     expect(send).not.toHaveBeenCalled();
   });
+  function notificationFor(message: Awaited<ReturnType<typeof queued>>) {
+    if (!message.notificationId) throw new Error('Expected the approved message to have a notification');
+    return message.notificationId;
+  }
+
+  // Run a real competing action after the worker reads consent for its committed claim.
+  // Return the real policy result and allow transaction retries to read current state.
+  async function competeAfterClaim(message: Awaited<ReturnType<typeof queued>>, compete: () => Promise<void>) {
+    const eligible = consent.eligible.bind(consent);
+    let competed = false;
+    const spy = vi.spyOn(consent, 'eligible').mockImplementation(async (...args) => {
+      const result = await eligible(...args);
+      if (!competed && await SalesMessage.exists({ _id: message._id, status: 'DISPATCHING' })) {
+        competed = true;
+        await compete();
+      }
+      return result;
+    });
+    try {
+      await service.deliverNotification(notificationFor(message));
+      expect(competed).toBe(true);
+    } finally { spy.mockRestore(); }
+  }
+
+  it('honors opt-out committed during the final consent check even after budget reservation', async () => {
+    const m = await queued();
+    await competeAfterClaim(m, async () => {
+      const token = m.unsubscribeUrl.split('/').at(-1);
+      if (!token) throw new Error('Expected an unsubscribe token');
+      await service.unsubscribe({ token, confirm: true });
+    });
+    await service.deliverNotification(notificationFor(m));
+    expect(send).not.toHaveBeenCalled();
+    expect(await SalesMessage.findById(m._id)).toMatchObject({ status: 'UNCERTAIN', errorCode: 'CONTACT_SUPPRESSED' });
+    expect(await SalesRecipientControl.findOne({ channel: 'EMAIL' })).toMatchObject({ suppressionReason: 'OPT_OUT' });
+    expect(await SalesCampaignUsage.findOne({ campaignId, bucket: 'TOTAL' })).toMatchObject({ attempts: 1, reservedMicroUsd: 10 });
+    expect(await SalesConversationEntry.countDocuments()).toBe(0);
+  });
+
+  it('does not resend if verified delivery arrives while an ambiguous email retry is being authorized', async () => {
+    const m = await queued();
+    send.mockRejectedValueOnce(new Error('Outcome not yet known'));
+    await service.deliverNotification(notificationFor(m));
+    expect((await SalesMessage.findById(m._id))?.status).toBe('QUEUED');
+    vi.setSystemTime(new Date('2026-11-02T07:02:00Z'));
+    await competeAfterClaim(m, async () => {
+      m.providerMessageId = randomUUID();
+      const signed = await callback(m);
+      await webhooks.receive(signed.body, signed.headers);
+      const event = await WebhookEvent.findOne({ eventId: signed.headers.id }).orFail();
+      await webhooks.consume(String(event._id));
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(await SalesMessage.findById(m._id)).toMatchObject({ status: 'SENT', deliveryStatus: 'DELIVERED', providerMessageId: m.providerMessageId });
+    expect((await Notification.findById(m.notificationId))?.status).toBe('DELIVERED');
+    expect(await SalesConversationEntry.countDocuments()).toBe(1);
+  });
+
+  it.each(['message lease', 'recipient lease', 'approval', 'quiet hours'])('stops a stale claim after a change to %s', async change => {
+    const m = await queued();
+    if (change === 'quiet hours') vi.setSystemTime(new Date('2026-11-02T16:59:30Z'));
+    await competeAfterClaim(m, async () => {
+      if (change === 'message lease') await SalesMessage.updateOne({ _id: m._id }, { $set: { leaseOwner: 'replacement-worker' } });
+      if (change === 'recipient lease') await SalesRecipientControl.updateOne({ channel: 'EMAIL' }, { $set: { leaseOwner: 'another-message' } });
+      if (change === 'approval') await SalesMessage.updateOne({ _id: m._id }, { $set: { approvalExpiresAt: new Date(0) } });
+      if (change === 'quiet hours') vi.setSystemTime(new Date('2026-11-02T17:00:00Z'));
+    });
+    expect(send).not.toHaveBeenCalled();
+    if (change === 'message lease') expect((await SalesMessage.findById(m._id))?.leaseOwner).toBe('replacement-worker');
+    if (change === 'recipient lease') expect((await SalesRecipientControl.findOne({ channel: 'EMAIL' }))?.leaseOwner).toBe('another-message');
+  });
+
+  it.each(['EMAIL', 'SMS', 'WHATSAPP'] as const)('keeps an ambiguous email stopped after %s opt-out and a fresh channel grant', async channel => {
+    await SalesLead.updateOne({ _id: leadId }, { $set: { phone: '+254700007091' } });
+    const record = async (contact: typeof channel, decision: 'OPT_IN' | 'OPT_OUT', acknowledgePreviousSuppression = false) => {
+      const lead = await SalesLead.findById(leadId).orFail();
+      await consent.record(admin, String(leadId), {
+        channel: contact, decision, acknowledgePreviousSuppression, revision: lead.revision,
+        evidence: 'Customer explicitly requested this change during review.',
+      });
+    };
+    await record('SMS', 'OPT_IN');
+    await record('WHATSAPP', 'OPT_IN');
+    const m = await queued();
+    send.mockRejectedValueOnce(new Error('Provider outcome unknown'));
+    await service.deliverNotification(notificationFor(m));
+    expect((await SalesMessage.findById(m._id))?.status).toBe('QUEUED');
+
+    await record(channel, 'OPT_OUT');
+    const channels = ['EMAIL', 'SMS', 'WHATSAPP'] as const;
+    for (const current of channels)
+      await expect(consent.eligible(leadId, current)).rejects.toMatchObject({ code: 'CONTACT_SUPPRESSED' });
+    await record(channel, 'OPT_IN', true);
+    for (const current of channels) {
+      if (current === channel) expect((await consent.eligible(leadId, current)).event.channel).toBe(current);
+      else await expect(consent.eligible(leadId, current)).rejects.toMatchObject({ code: 'OUTREACH_CONSENT_REQUIRED' });
+    }
+    vi.setSystemTime(new Date('2026-11-02T07:02:00Z'));
+    await service.deliverNotification(notificationFor(m));
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(await SalesMessage.findById(m._id)).toMatchObject({ status: 'UNCERTAIN', errorCode: 'CONTACT_OPTED_OUT' });
+    expect(await SalesCampaignUsage.findOne({ campaignId, bucket: 'TOTAL' })).toMatchObject({ attempts: 1, reservedMicroUsd: 10 });
+  });
+
+  it('does not cross the provider idempotency deadline during retry authorization', async () => {
+    const m = await queued();
+    send.mockRejectedValueOnce(new Error('Provider outcome unknown'));
+    await service.deliverNotification(notificationFor(m));
+    const firstAttempt = (await SalesMessage.findById(m._id).orFail()).firstAttemptAt;
+    if (!firstAttempt) throw new Error('Expected a reserved provider attempt');
+    const deadline = firstAttempt.getTime() + 23 * 3600000;
+    vi.setSystemTime(new Date(deadline - 30000));
+    await competeAfterClaim(m, async () => { vi.setSystemTime(new Date(deadline)); });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(await SalesMessage.findById(m._id)).toMatchObject({ status: 'UNCERTAIN', errorCode: 'OUTREACH_OUTCOME_UNKNOWN' });
+    expect(await SalesCampaignUsage.findOne({ campaignId, bucket: 'TOTAL' })).toMatchObject({ attempts: 1, reservedMicroUsd: 10 });
+  });
+
+  it('reserves the final campaign allowance only once across recipients and concurrent retries', async () => {
+    const campaign = await SalesCampaign.findById(campaignId).orFail();
+    campaign.budgetMicroUsd = 10;
+    campaign.approvedHash = payloadHash(campaignPayload(campaign));
+    await campaign.save();
+    const first = await queued();
+    leadId = (await SalesLead.create({ reference: 'OTHER', name: 'Another owner', email: 'second@example.test', properties: 1, units: '12', challenge: 'Migration', source: 'Manual' }))._id;
+    const second = await queued();
+    send.mockRejectedValueOnce(new Error('Ambiguous response'));
+    await Promise.all([first, second].map(m => service.deliverNotification(notificationFor(m))));
+    expect(send).toHaveBeenCalledTimes(1);
+    const winner = await SalesMessage.findOne({ reservationHeld: true }).orFail();
+    const blocked = await SalesMessage.findOne({ reservationHeld: false }).orFail();
+    expect(blocked).toMatchObject({ status: 'PAUSED', attempt: 0, errorCode: 'OUTREACH_CAMPAIGN_LIMIT' });
+    expect(winner.status).toBe('QUEUED');
+    vi.setSystemTime(new Date('2026-11-02T07:02:00Z'));
+    await Promise.all([1, 2].map(() => service.deliverNotification(notificationFor(winner))));
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls.map(([input]) => input.idempotencyKey)).toEqual(Array(2).fill('sales-message/' + winner._id));
+    expect((await SalesMessage.findById(winner._id))?.status).toBe('SENT');
+    const rows = await SalesCampaignUsage.find({ campaignId });
+    expect(rows.map(row => row.bucket).sort()).toEqual(['CONTACT:' + winner.recipientHash, 'DAY:2026-11-02', 'TOTAL']);
+    for (const row of rows) expect(row).toMatchObject({ attempts: 1, reservedMicroUsd: 10 });
+    expect((await SalesRecipientControl.findOne({ recipientHash: winner.recipientHash }))?.dailyAttempts).toBe(1);
+    expect((await SalesRecipientControl.findOne({ recipientHash: blocked.recipientHash }))?.dailyAttempts).toBe(0);
+  });
+
   it('sends once under competing workers and distinguishes acceptance from delivery', async () => {
     const m = await queued();
     await Promise.all([service.deliverNotification(m.notificationId!), service.deliverNotification(m.notificationId!)]);

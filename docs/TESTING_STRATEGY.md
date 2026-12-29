@@ -462,3 +462,14 @@ proof present. Exercise missing review, legacy runs, incompatible tools,
 relink before and during generation, assignment changes, revoked read grants,
 approval rejection and suppressed delivery after a relink. The sales browser
 journey checks the admin-facing task objective notice.
+
+## M5 outbound delivery regression coverage
+
+Run sales-outreach, sales-sms, sales-whatsapp and sales-autonomous-email
+E2E suites against disposable replica sets. Exercise suppression and signed
+delivery during the final consent read, changed leases, expired approvals,
+quiet hours and the retry deadline. Check that competing recipients cannot
+both spend the last campaign allowance, concurrent retry uses the original
+key, and total, contact, day and recipient records reconcile. Check each
+channel's opt-out followed by explicit reinstatement. Controlled adapter
+counts establish local dispatch behavior only.

@@ -378,3 +378,27 @@ requester's permissions and current assignment and organization. Any later
 use of an approved onboarding outreach draft also rechecks the originating
 and acting principals during preparation and delivery. Existing message
 review, consent, suppression and spending checks still apply.
+
+## M5 final outreach authorization
+
+The shared email, SMS and WhatsApp worker performs a final check after it
+reserves capacity and completes the potentially slow origin, template and
+follow-up checks. It revalidates the human reviewer for manually approved
+messages. Autonomous email still requires its exact approved snapshot and
+all dedicated switches.
+
+A short MongoDB transaction reads the active campaign and exact consent.
+Conditional version writes to the recipient and message records force
+concurrent suppression, callback or lease changes to conflict. A retry
+rereads policy. Only an unchanged approved message in DISPATCHING with
+the current worker lease, matching recipient reservation, current UTC day
+and no prior provider evidence can proceed. After commit the worker checks
+the deadline, content, approval, recipient-local sending window and
+provider retry cutoff. Transport stays outside the retriable transaction.
+
+A reservation remains a conservative allowance against limits, including
+when a final check blocks the call. It is never evidence of a billed charge.
+Replays retain the message idempotency key. Non-idempotent transports get
+no automatic retry after an ambiguous outcome. A later verified provider
+event can resolve an uncertain attempt. A new opt-in on one channel cannot
+restore another channel's consent or restart a stopped message.

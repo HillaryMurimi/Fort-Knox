@@ -357,3 +357,14 @@ assignment. Publication and approval write the lead version in their existing
 transactions to conflict with concurrent changes. A stale proposal can still
 be rejected by an authorized administrator. Approval never implies consent.
 See [execution rules](AI_SALES_CONTINUATION.md#m5-onboarding-success-model-and-approval-boundaries).
+
+## M5 outbound worker ownership
+
+The notification worker must still own the exact approved message and
+recipient reservation when authorizing transport. Conditional version
+increments serialize the final decision with changes to those two records.
+The worker checks deadlines again after commit and never performs network
+delivery inside a transaction. There is no atomic transaction with a remote
+provider. Suppression cannot recall a request already handed off, and a
+late change after authorization can race that handoff. See
+[final outreach authorization](AI_SALES_CONTINUATION.md#m5-final-outreach-authorization).

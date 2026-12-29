@@ -1576,3 +1576,12 @@ Implementation `cd4e53c865ef0b513452436fb79eb4a8397b761c` was verified on remote
 the exact SHA. Updated lockfiles cleared high and critical audit findings.
 M5 remains open for integrated contact and budget controls, moderate
 development dependency findings and experiment verification.
+
+## 2026-12-29 — M5 outreach delivery controls
+
+The worker rechecks consent, current message and recipient leases and exact
+approval before provider handoff. Eleven added E2E cases cover stale claims,
+contact policy, verified delivery during retry and concurrent campaign limits.
+The Twilio dependency chain now uses Axios 1.23.0.
+See the [completion report](completion-reports/2026-12-29-outreach-dispatch-controls.md).
+No live outbound traffic or deployment was activated.

@@ -335,6 +335,55 @@ export class SalesOutreachService {
     });
   }
 
+  private static async authorizeDispatch(message: Message, owner: string, idempotencyHours: number) {
+    if (!message.autonomousTemplateId) {
+      if (!message.reviewedBy) throw new AppError(409, 'OUTREACH_APPROVAL_REQUIRED', 'Human review is required');
+      AuthorizationService.assertPlatformAdmin(await SalesAgentRepository.principal(message.reviewedBy));
+    }
+
+    const dispatchDeadline = await salesTransaction(async session => {
+      const campaign = await campaignFor(message, session, true);
+      const { control, event } = await consentMatches(message, session);
+      const now = new Date();
+      const day = now.toISOString().slice(0, 10);
+
+      // Force a write conflict with concurrent suppression, replies, lease changes
+      // and provider callbacks. Retrying the transaction rereads current policy.
+      const recipient = await SalesRecipientControl.findOneAndUpdate({
+        _id: control._id, epoch: event.recipientEpoch, suppressedAt: null,
+        leaseOwner: String(message._id), leaseUntil: { $gt: now },
+        day, dayMessages: message._id,
+      }, { $inc: { __v: 1 } }, { session, timestamps: false, returnDocument: 'after' });
+      if (!recipient?.leaseUntil)
+        throw new AppError(409, 'OUTREACH_CLAIM_CHANGED', 'Recipient delivery reservation changed');
+
+      const current = await SalesMessage.findOneAndUpdate({
+        _id: message._id, notificationId: message.notificationId, status: 'DISPATCHING',
+        leaseOwner: owner, leaseUntil: { $gt: now }, attempt: message.attempt, generation: message.generation,
+        requestedBy: message.requestedBy, reviewedBy: message.reviewedBy ?? null, revision: message.revision,
+        payloadHash: message.payloadHash, approvalExpiresAt: message.approvalExpiresAt, redactedAt: null,
+        reservationHeld: true, reservationDay: day, providerAcceptedAt: null, providerMessageId: null,
+        deliveryStatus: 'UNKNOWN',
+      }, { $inc: { __v: 1 } }, { session, timestamps: false, returnDocument: 'after' }).select('+recipient');
+      if (!current?.leaseUntil || current.payloadHash !== payloadHash(outreachPayload(current)))
+        throw new AppError(409, 'OUTREACH_CLAIM_CHANGED', 'Approved delivery is no longer owned by this worker');
+      return Math.min(recipient.leaseUntil.getTime(), current.leaseUntil.getTime(), campaign.endsAt.getTime());
+    });
+
+    // The commit itself can cross a policy boundary. Never put a transport call
+    // inside a retriable transaction or extend a lease just to finish the send.
+    const now = new Date();
+    if (dispatchDeadline <= now.getTime() || message.reservationDay !== now.toISOString().slice(0, 10))
+      throw new AppError(409, 'OUTREACH_CLAIM_CHANGED', 'Delivery reservation expired');
+    if (!message.approvalExpiresAt || message.approvalExpiresAt <= now || !message.contentExpiresAt || message.contentExpiresAt <= now)
+      throw new AppError(409, 'OUTREACH_APPROVAL_EXPIRED', 'Delivery approval or content expired');
+    if (nextOutreachWindow(now, message.timezone) > now)
+      throw new AppError(409, 'OUTREACH_WINDOW_UNAVAILABLE', 'Recipient sending window closed');
+    if (message.attempt > 1 && (!idempotencyHours || !message.firstAttemptAt ||
+        now.getTime() - message.firstAttemptAt.getTime() >= idempotencyHours * 3600000))
+      throw new AppError(409, 'OUTREACH_OUTCOME_UNKNOWN', 'Provider idempotency window closed');
+  }
+
   static async deliverNotification(notificationId: Types.ObjectId) {
     await assertOutreachIndexes();
     const notice = await Notification.findById(notificationId);
@@ -399,12 +448,13 @@ export class SalesOutreachService {
       // Final policy checks occur immediately before transport; in-flight provider requests cannot be recalled.
       await enabled(claimed.channel); await assertSwitchEnabled(transportSwitch(claimed.channel));
       if (claimed.autonomousTemplateId) { await assertSwitchEnabled('SALES_AUTONOMOUS_EMAIL'); await assertSwitchEnabled('SALES_CAMPAIGNS'); await assertAutonomousSnapshot(claimed, claimed.autonomousTemplateId); }
-      await responsible(claimed); await campaignFor(claimed, undefined, true); await consentMatches(claimed);
+      await responsible(claimed);
       if (!transportReady(claimed.channel) || claimed.senderConfigHash !== salesSenderConfigHash(provider.key)) throw new AppError(409, 'OUTREACH_CONFIG_CHANGED', 'Delivery configuration changed before transport');
       if (claimed.followUpId) {
         const earliest = await (await import('./sales-followup.service.js')).SalesFollowUpService.assertMessage(claimed.followUpId, claimed.requestedBy, String(claimed.leadId), claimed.commandId, claimed.campaignId);
         if (earliest > new Date()) throw new AppError(409, 'FOLLOWUP_DATE_CHANGED', 'The follow-up date moved after dispatch was reserved; no new transport call was made');
       }
+      await this.authorizeDispatch(claimed, owner, provider.idempotencyHours);
       providerCalled = true;
       const result = await provider.send({ to: claimed.recipient, from: claimed.sender, subject: claimed.subject ?? 'Dapinni sales update', body: claimed.body, idempotencyKey: 'sales-message/' + claimed._id, salesMessageId: String(claimed._id), ...(claimed.whatsappTemplate ? { whatsappTemplate: { name: claimed.whatsappTemplate.name, language: claimed.whatsappTemplate.language, values: [...(claimed.whatsappTemplate.values ?? [])] } } : {}), ...(claimed.replyTo ? { replyTo: claimed.replyTo } : {}), listUnsubscribeUrl: claimed.unsubscribeUrl });
       if (!result.providerMessageId) throw new AppError(503, 'OUTREACH_PROVIDER_EVIDENCE_MISSING', 'Provider acceptance identifier is missing');

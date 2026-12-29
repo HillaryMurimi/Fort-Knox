@@ -101,3 +101,11 @@ approach and binds recommendations to the reviewed organization and assignee.
 See [onboarding execution](AI_SALES_CONTINUATION.md#m5-onboarding-success-model-and-approval-boundaries).
 M5 continues with contact policy, budget, suppression and experiment
 verification, plus outstanding dependency review before M6.
+
+## M5 outreach delivery verification
+
+The controlled worker checks now cover final dispatch ownership, opt-out
+across channels, callback races, retry deadlines and concurrent reservations.
+See [the delivery contract](AI_SALES_CONTINUATION.md#m5-final-outreach-authorization).
+M5 remains open for experiment definitions, sample requirements, attribution
+verification and development dependency review. No live activation is implied.
