@@ -502,3 +502,12 @@ owner revocation, audit rollback and absence of jobs or outbound effects.
 Revenue rendering tests exercise decision visibility. The sales browser
 journey submits a synthetic design and verifies the sample and self-review
 restriction before the existing responsive checks.
+
+## Synthetic assignment checks
+
+Exercise production and database denial, ordered evidence, pair balance and
+both sample caps in the rehearsal unit suite. Run Revenue replica-set E2E
+for competing commands, retries, audit rollback, revoked approval, platform
+scope, deadlines and final stop. The Sales browser journey uses separate
+administrator sessions, private test delivery and a 390px review window to
+approve, assign a pair and stop. Keep existing outbound prohibitions intact.

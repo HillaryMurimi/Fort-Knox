@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { Alert, Button, StatusBadge } from "@/components/ui";
 import {
-  revenueClient, revenueMoney, type Currency, type ExperimentDesign, type ExperimentRecord,
+  revenueClient, revenueMoney, type Currency, type DemoProgress, type ExperimentDesign, type ExperimentRecord,
 } from "@/lib/data/sales-revenue";
 
 const field = "mt-1 block w-full min-w-0 rounded-lg border border-border bg-background p-2.5 text-sm";
@@ -77,6 +77,68 @@ function Proposal({ saved, cancel }: { saved: () => void; cancel: () => void }) 
   </form>;
 }
 
+const closure = {
+  STOPPED: "An administrator stopped this rehearsal.",
+  WINDOW_CLOSED: "The assignment window has closed.",
+  SAMPLE_REACHED: "Both groups reached the planned sample.",
+  DEMO_LIMIT: "The demo limit was reached before the full sample.",
+};
+
+function AssignmentRehearsal({ item, progress }: { item: ExperimentRecord; progress: DemoProgress }) {
+  const auth = useAuth(), cache = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [error, setError] = useState("");
+  const pending = useRef<{ count: number; id: string } | null>(null);
+  const count = progress.control + progress.treatment;
+  async function act(stop: boolean) {
+    if (busy || progress.closedReason) return;
+    setBusy(true);
+    setError("");
+    try {
+      if (stop) await revenueClient.rehearse(item._id, item.designHash, { action: "STOP" });
+      else {
+        if (pending.current?.count !== count) pending.current = { count, id: crypto.randomUUID() };
+        await revenueClient.rehearse(item._id, item.designHash, {
+          action: "ASSIGN_NEXT", expectedCount: count, commandId: pending.current.id,
+        });
+      }
+      setConfirm(false);
+    } catch (err) { setError(errorText(err)); }
+    finally {
+      await cache.invalidateQueries({ queryKey: ["sales-revenue", auth.user?._id, true, "experiments"] });
+      setBusy(false);
+    }
+  }
+  return <section aria-label="Assignment rehearsal" className="space-y-3 rounded-xl border border-border p-4">
+    <h4 className="font-medium">Assignment rehearsal · Demo only</h4>
+    <p className="text-muted-foreground">Uses synthetic organizations. No customer sees a variant. Counts show assignments only.</p>
+    <dl className={columns}>
+      {([["A · Control", progress.control], ["B · Treatment", progress.treatment]] as const).map(([label, value]) =>
+        <div key={label} className="rounded-lg bg-muted p-3">
+          <dt className="text-xs text-muted-foreground">{label}</dt>
+          <dd className="text-lg font-medium tabular-nums">{value}</dd>
+        </div>)}
+    </dl>
+    <p role="status">{count} of {progress.limit} demo slots assigned</p>
+    {progress.closedReason ? <p>{closure[progress.closedReason]}</p> : <>
+      <p>{progress.closesAt ? "Window ends " + new Date(progress.closesAt).toUTCString()
+        : "The first assignment starts the " + item.plan.design.enrollmentDays + "-day window."}</p>
+      {confirm && <p>Stopping is final. Previous assignments stay on record.</p>}
+      <div className="flex flex-wrap gap-2">
+        {confirm ? <>
+          <Button type="button" disabled={busy} onClick={() => void act(true)}>Confirm stop</Button>
+          <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirm(false)}>Cancel</Button>
+        </> : <>
+          <Button type="button" disabled={busy} onClick={() => void act(false)}>Assign next demo</Button>
+          <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirm(true)}>Stop rehearsal</Button>
+        </>}
+      </div>
+    </>}
+    {error && <Alert tone="destructive">{error}</Alert>}
+  </section>;
+}
+
 export function DesignReview({ item, saved }: { item: ExperimentRecord; saved: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -124,6 +186,10 @@ export function DesignReview({ item, saved }: { item: ExperimentRecord; saved: (
           {error && <Alert tone="destructive">{error}</Alert>}
           <Button type="submit" disabled={busy}>{busy ? "Recording…" : "Record decision"}</Button>
         </form>}
+      {item.status === "APPROVED" && item.rehearsal !== undefined && (
+        item.rehearsal ? <AssignmentRehearsal item={item} progress={item.rehearsal} />
+          : <Alert tone="destructive">Rehearsal unavailable. Review the design and assignment evidence.</Alert>
+      )}
     </div>
   </details>;
 }

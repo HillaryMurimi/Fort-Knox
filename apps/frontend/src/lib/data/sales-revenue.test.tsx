@@ -103,6 +103,16 @@ describe("Revenue UI and exact financial presentation", () => {
     expect(render()).toContain(item.designHash);
     item.status = "REJECTED";
     expect(render()).not.toContain("Record decision");
+    item.status = "APPROVED";
+    expect(render()).not.toContain("Assign next demo");
+    item.rehearsal = { control: 1, treatment: 1, limit: 200, closesAt: null, closedReason: null };
+    expect(render()).toContain("Assign next demo");
+    expect(render()).toContain("2 of 200 demo slots assigned");
+    item.rehearsal.closedReason = "WINDOW_CLOSED";
+    expect(render()).toContain("The assignment window has closed");
+    expect(render()).not.toContain("Assign next demo");
+    item.rehearsal = null;
+    expect(render()).toContain("Rehearsal unavailable");
   });
   it("keeps withheld referral outcomes distinct from zero and preserves exact MRR", () => {
     const base = { currency: "KES" as const, minimumRegistrations: 20, followUpDays: 30, registrations: 20 };

@@ -138,7 +138,15 @@ export interface ExperimentDesign {
   stopCriteria: string;
 }
 export type DesignDecision = "APPROVED" | "REJECTED";
+export type DemoProgress = {
+  control: number;
+  treatment: number;
+  limit: number;
+  closesAt: string | null;
+  closedReason: "STOPPED" | "DEMO_LIMIT" | "SAMPLE_REACHED" | "WINDOW_CLOSED" | null;
+};
 export interface ExperimentRecord {
+  rehearsal?: DemoProgress | null;
   _id: string;
   createdAt: string;
   requestedBy: string;
@@ -170,6 +178,11 @@ export const revenueClient = {
   decide: (id: string, designHash: string, decision: DesignDecision, reason: string) =>
     api<{ id: string; status: DesignDecision }>(`${base}/experiments/${id}/review`, {
       method: "POST", body: JSON.stringify({ decision, designHash, reason }),
+    }),
+  rehearse: (id: string, designHash: string, command:
+    { action: "ASSIGN_NEXT"; commandId: string; expectedCount: number } | { action: "STOP" }) =>
+    api<DemoProgress>(`${base}/experiments/${id}/rehearsal`, {
+      method: "POST", body: JSON.stringify({ designHash, ...command }),
     }),
   reconcileClaims: (organizationId: string, after?: string) => {
     const query = new URLSearchParams();

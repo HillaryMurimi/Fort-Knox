@@ -822,3 +822,22 @@ fresh dual-channel step-up. All successful operations are audited.
   must decide. An exact retry returns the same id and status. Missing designs
   return 404. Changes or conflicting decisions return 409. Production writes
   require the unique command index or return 503. No operation launches work.
+
+## Revenue experiment assignment rehearsal
+
+`GET /api/v1/sales/success/revenue/experiments` adds `rehearsal` only for
+approved designs in isolated demo environments. It is null for inconsistent
+design or assignment evidence. Otherwise it exposes only `control`, `treatment`,
+`limit`, nullable UTC `closesAt` and nullable `closedReason` (`STOPPED`,
+`SAMPLE_REACHED`, `DEMO_LIMIT` or `WINDOW_CLOSED`). An open summary does
+not guarantee a fixture or continuing authorization.
+
+`POST /api/v1/sales/success/revenue/experiments/:experimentId/rehearsal`
+requires a platform administrator, fresh dual verification, SALES_ANALYTICS,
+development or test mode and a database name ending in `-demo` or `-test`.
+Submit the approved `designHash` with `action: ASSIGN_NEXT`, a UUID
+`commandId` and the displayed combined `expectedCount`. For `action: STOP`
+send only the action and hash. Both return aggregate progress. A retry with
+the same actor, command and original position returns current progress.
+Production denies the operation. Invalid input returns 400, missing design
+404 and stale evidence, exhausted fixtures or closed assignment 409.

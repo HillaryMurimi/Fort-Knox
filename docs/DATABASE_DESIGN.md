@@ -762,3 +762,14 @@ root with the intended backend database configuration. This installs the
 unique requestedBy and commandId index `sales_experiment_command_unique`
 and the descending createdAt and _id list index. The existing command also
 installs other sales indexes. No existing records require backfill.
+
+## SalesExperiment demo evidence
+
+Optional embedded `demoAssignments` record organization ID, actor ID, command
+UUID, arm and assignment time. The service appends at most 200 entries per
+design. The update matches the approved design by ID and digest, exact count,
+absence of a stop and unused organization and command IDs. Optional
+`demoStoppedAt` records terminal manual closure. Audit and evidence commit
+together in the existing sales transaction. Original plans remain immutable.
+No backfill, collection or index change is required. The existing experiment
+command index remains required for production design writes.

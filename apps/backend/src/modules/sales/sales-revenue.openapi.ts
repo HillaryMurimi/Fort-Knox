@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { proposeExperiment, reviewExperiment } from './sales-experiment.schemas.js';
+import { proposeExperiment, rehearsalCommand, reviewExperiment } from './sales-experiment.schemas.js';
 import { attributionReviewQuery } from './sales-revenue.schemas.js';
 import { createRevenueTargetSchema, updateRevenueTargetSchema, revenueQuerySchema, revenueTargetPageSchema, revenueHistoryQuery, revenueMovementQuery } from './sales-revenue.schemas.js';
 const responses = { '200': { description: 'Evidence-scoped revenue or target result; amounts are decimal minor-unit strings, unavailable actuals are null' }, '201': { description: 'Target recorded' }, '400': { description: 'Invalid date, policy or campaign' }, '401': { description: 'Authentication required' }, '403': { description: 'Platform admin required; writes require fresh dual-channel step-up' }, '404': { description: 'Target not found' }, '409': { description: 'Command or revision conflict' }, '503': { description: 'SALES_ANALYTICS disabled or production indexes missing' } };
@@ -8,9 +8,14 @@ const op = (summary: string, body?: z.ZodType, query?: z.ZodObject, target = fal
   ...(body ? { requestBody: { required: true, content: { 'application/json': { schema: z.toJSONSchema(body) } } } } : {}),
 });
 export const salesRevenuePaths = {
+  '/sales/success/revenue/experiments/{experimentId}/rehearsal': { post: {
+    ...op('Assign the next synthetic organization or stop an assignment rehearsal', rehearsalCommand),
+    parameters: [{ in: 'path', name: 'experimentId', required: true, schema: { type: 'string', pattern: '^[a-fA-F0-9]{24}$' } }],
+    description: 'Development/test only with a database ending -demo or -test. Requires fresh platform administrator verification and SALES_ANALYTICS. Returns control, treatment, limit, closesAt and closedReason. No customer enrollment or exposure. Production always denies this operation.',
+  } },
   '/sales/success/revenue/experiments': {
     get: { ...op('List platform experiment designs', undefined, revenueTargetPageSchema),
-      description: 'Audited SUPER_ADMIN read with SALES_ANALYTICS. Returns items, page and hasNext. Up to 20 immutable proposals with server-computed sample per arm, designHash, decision and canReview.' },
+      description: 'Audited SUPER_ADMIN read with SALES_ANALYTICS. Returns items, page and hasNext. Up to 20 immutable proposals with server-computed sample per arm, designHash, decision and canReview. Approved designs on isolated demo databases also include aggregate rehearsal progress or null for invalid evidence.' },
     post: { ...op('Submit a zero-spend experiment design for independent review', proposeExperiment),
       responses: { ...responses, '201': { description: 'Returns id and designHash. Replaying the same command returns the original proposal.' } } },
   },

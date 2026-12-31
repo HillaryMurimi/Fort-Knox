@@ -379,3 +379,16 @@ compare the submitted digest to both the stored digest and the digest of the
 persisted payload. Status updates and audit writes commit together. Audit
 metadata omits the proposal narrative and review text. No customer authorization,
 spending authority, variant assignment or contact permission follows from approval.
+
+## Assignment rehearsal boundary
+
+The backend rejects production and databases outside the development/test
+suffix allowlist, even for platform administrators. Each write requires
+SALES_ANALYTICS and fresh administrator step-up. New assignments also verify
+the canonical design, distinct active proposer and reviewer, approval audit
+and chronological balanced history. A verified operator can stop a valid
+rehearsal even after an approver loses access. Only active organizations
+marked with the Platform BI demo dataset and matching `platform-bi-demo-<digits>`
+are eligible. Requests cannot supply identities, arms or timestamps. API
+summaries omit assignment identities and command IDs. No delivery, customer
+state, billing, permissions or agent execution changes follow from rehearsal.

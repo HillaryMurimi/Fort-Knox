@@ -1,6 +1,14 @@
 import { model, Schema } from 'mongoose';
 
-// Platform-owned design records only. There is no enrollment or delivery state.
+// Bounded, synthetic assignments only. These records never grant customer access.
+const demoAssignment = new Schema({
+  organizationId: { type: Schema.Types.ObjectId, required: true },
+  actorUserId: { type: Schema.Types.ObjectId, required: true },
+  commandId: { type: String, required: true },
+  arm: { type: String, required: true, enum: ['A', 'B'] },
+  assignedAt: { type: Date, required: true },
+}, { _id: false, strict: 'throw' });
+
 const schema = new Schema({
   requestedBy: { type: Schema.Types.ObjectId, required: true, immutable: true, ref: 'User' },
   commandId: { type: String, required: true, immutable: true },
@@ -10,6 +18,8 @@ const schema = new Schema({
   reviewedBy: { type: Schema.Types.ObjectId, ref: 'User' },
   reviewedAt: Date,
   reason: { type: String, maxlength: 500 },
+  demoAssignments: { type: [demoAssignment], default: undefined },
+  demoStoppedAt: Date,
 }, { timestamps: true, strict: 'throw' });
 
 schema.index({ requestedBy: 1, commandId: 1 }, { unique: true, name: 'sales_experiment_command_unique' });

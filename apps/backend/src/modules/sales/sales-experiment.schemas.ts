@@ -34,6 +34,14 @@ export const reviewExperiment = z.object({
   reason: z.string().trim().min(20).max(500),
 }).strict();
 
+export const maxDemoSlots = 200;
+const designHash = z.string().regex(/^[a-f0-9]{64}$/);
+export const rehearsalCommand = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('ASSIGN_NEXT'), designHash, commandId: z.uuid(),
+    expectedCount: z.number().int().min(0).max(maxDemoSlots) }).strict(),
+  z.object({ action: z.literal('STOP'), designHash }).strict(),
+]);
+
 export function experimentPlan(design: ExperimentDesign) {
   // Fixed-horizon, two-sided normal approximation for two independent proportions.
   // Only the planning probabilities use floating point. No currency is calculated.

@@ -22,6 +22,7 @@ import { reconcileAttribution } from './sales-attribution-reconciliation.js';
 import { RevenueHistoryRepository } from './revenue-history.repository.js';
 import { deriveRevenueHistory } from './revenue-history.calculations.js';
 import { experiments } from './sales-experiment.repository.js';
+import { demoAvailable, demoSummary } from './sales-experiment-rehearsal.js';
 import { experimentPlan, proposeExperiment, reviewExperiment } from './sales-experiment.schemas.js';
 import { payloadHash } from './sales-agent.service.js';
 
@@ -60,8 +61,13 @@ export class SalesRevenueService {
     const result = await experiments.list(page);
     await AuditService.record({ actorUserId: auth.userId, action: 'sales.experiment.listed', resourceType: 'SalesExperiment',
       metadata: { page, count: result.items.length } });
+    const demo = demoAvailable(), now = new Date();
     return { ...result, items: result.items.map(item => ({
-      ...item, canReview: item.status === 'PENDING_REVIEW' && !item.requestedBy.equals(auth.userId),
+      _id: item._id, createdAt: item.createdAt, requestedBy: item.requestedBy, status: item.status,
+      reviewedAt: item.reviewedAt, reviewedBy: item.reviewedBy, reason: item.reason,
+      designHash: item.designHash, plan: item.plan,
+      canReview: item.status === 'PENDING_REVIEW' && !item.requestedBy.equals(auth.userId),
+      ...(demo && item.status === 'APPROVED' && { rehearsal: demoSummary(item, now) }),
     })) };
   }
 

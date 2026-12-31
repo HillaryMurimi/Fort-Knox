@@ -20,6 +20,7 @@ import { SubscriptionInvoice } from "../../src/database/models/SubscriptionInvoi
 import { BillingEvent } from "../../src/database/models/BillingEvent.js";
 import { SalesRevenueTarget } from "../../src/database/models/SalesRevenueTarget.js";
 import { SalesExperiment } from "../../src/database/models/SalesExperiment.js";
+import { applyRehearsal } from "../../src/modules/sales/sales-experiment-rehearsal.js";
 import { SubscriptionMovement } from "../../src/database/models/SubscriptionMovement.js";
 import { SalesAttribution, SalesTrackingLink } from "../../src/database/models/SalesCampaign.js";
 import { PlatformSwitch } from "../../src/database/models/PlatformSwitch.js";
@@ -57,7 +58,7 @@ describe.skipIf(!process.env.RUN_E2E)(
           ? { systemBinary: process.env.MONGOMS_SYSTEM_BINARY }
           : {},
       });
-      await mongoose.connect(mongo.getUri());
+      await mongoose.connect(mongo.getUri("sales-revenue-test"));
       for (const model of [
         User,
         Organization,
@@ -345,6 +346,115 @@ describe.skipIf(!process.env.RUN_E2E)(
         expect(outcomes.find(o => o.status === "rejected")).toMatchObject({ reason: { code: "DESIGN_DECIDED" } });
         expect(await AuditLog.countDocuments({ action: "sales.experiment.reviewed" })).toBe(1);
       } finally { audit.mockRestore(); }
+    });
+
+    async function approvedRehearsal() {
+      const { auth } = await secondReviewer();
+      const { id, designHash } = await service.propose(admin, { commandId: randomUUID(), design });
+      await service.reviewDesign(auth, id, { designHash, decision: "APPROVED", reason });
+      const assign = (expectedCount = 0) => ({ action: "ASSIGN_NEXT", commandId: randomUUID(), designHash, expectedCount });
+      const stop = { action: "STOP", designHash };
+      const path = experimentPath + "/" + id + "/rehearsal";
+      return { id, designHash, reviewer: auth, path, assign, stop };
+    }
+
+    async function fixtures(n: number) {
+      return Organization.collection.insertMany(Array.from({ length: n }, (_, i) => ({
+        name: "Synthetic " + i, slug: "platform-bi-demo-" + i, status: "ACTIVE",
+        settings: { platformDemoDataset: DEMO_DATASET },
+      })));
+    }
+
+    it("balances server-selected demo assignments and replays the same command without identity disclosure", async () => {
+      const { id, assign, path, stop } = await approvedRehearsal();
+      await Organization.collection.insertMany([
+        { slug: "platform-bi-demo-400", status: "ACTIVE" },
+        { slug: "customer", status: "ACTIVE", settings: { platformDemoDataset: DEMO_DATASET } },
+        { slug: "platform-bi-demo-401", status: "SUSPENDED", settings: { platformDemoDataset: DEMO_DATASET } },
+      ]);
+      const demo = await fixtures(2);
+      const input = assign();
+      const send = () => request(app).post(path).auth(token, { type: "bearer" }).send(input).expect(200);
+      const [one, two] = await Promise.all([send(), send()]);
+      expect(one.body.data).toEqual(two.body.data);
+      expect(one.body.data.control + one.body.data.treatment).toBe(1);
+      await expect(applyRehearsal(admin, id, { ...input, expectedCount: 1 })).rejects.toMatchObject({ code: "COMMAND_CONFLICT" });
+      await expect(applyRehearsal(admin, id, assign(1))).resolves.toMatchObject({ control: 1, treatment: 1, limit: 200 });
+      await expect(applyRehearsal(admin, id, assign(2))).rejects.toMatchObject({ code: "DEMO_EXHAUSTED" });
+      const saved = await SalesExperiment.findById(id).lean().orFail();
+      expect(saved.demoAssignments?.map(entry => String(entry.organizationId))).toEqual(Object.values(demo.insertedIds).map(String));
+      expect(await AuditLog.countDocuments({ action: "sales.experiment.demo.assigned" })).toBe(2);
+      const list = await request(app).get(experimentPath).auth(token, { type: "bearer" }).expect(200);
+      expect(list.body.data.items[0].rehearsal).toMatchObject({ control: 1, treatment: 1, closedReason: null });
+      expect(list.text).not.toContain(input.commandId);
+      expect(list.text).not.toContain(String(demo.insertedIds[0]));
+      expect(list.text).not.toContain("demoAssignments");
+      await applyRehearsal(admin, id, stop);
+      await applyRehearsal(admin, id, stop);
+      expect(await AuditLog.countDocuments({ action: "sales.experiment.demo.stopped" })).toBe(1);
+      expect((await send()).body.data.closedReason).toBe("STOPPED");
+      await expect(applyRehearsal(admin, id, assign(2))).rejects.toMatchObject({ code: "REHEARSAL_CHANGED" });
+      for (const name of ["jobs", "salesmessages", "salescampaigns", "notifications", "salesattributions"])
+        expect(await mongoose.connection.collection(name).countDocuments()).toBe(0);
+    });
+
+    it("rolls back assignment and stop on audit failure and protects a slot against competing commands", async () => {
+      const { id, assign, stop } = await approvedRehearsal();
+      await fixtures(3);
+      const audit = vi.spyOn(AuditService, "record");
+      try {
+        audit.mockRejectedValueOnce(new Error("Controlled audit failure"));
+        await expect(applyRehearsal(admin, id, assign())).rejects.toThrow("Controlled audit failure");
+        const race = await Promise.allSettled([applyRehearsal(admin, id, assign()), applyRehearsal(admin, id, assign())]);
+        expect(race.filter(r => r.status === "fulfilled")).toHaveLength(1);
+        expect(race.find(r => r.status === "rejected")).toMatchObject({ reason: { code: "REHEARSAL_CHANGED" } });
+        audit.mockRejectedValueOnce(new Error("Controlled audit failure"));
+        await expect(applyRehearsal(admin, id, stop)).rejects.toThrow("Controlled audit failure");
+        const record = await SalesExperiment.findById(id).lean().orFail();
+        expect(record.demoStoppedAt).toBeUndefined();
+        expect(record.demoAssignments).toHaveLength(1);
+      } finally { audit.mockRestore(); }
+    });
+
+    it("rejects unauthenticated, stale, forged, unapproved and disabled assignment attempts", async () => {
+      const { id, path, assign } = await approvedRehearsal();
+      const input = assign();
+      await request(app).post(path).send(input).expect(401);
+      for (const forged of [{ arm: "B" }, { organizationId: String(new Types.ObjectId()) }, { expectedCount: -1 }, { action: "LAUNCH" }])
+        await request(app).post(path).auth(token, { type: "bearer" }).send({ ...input, ...forged }).expect(400);
+      await expect(applyRehearsal({ ...admin, isPlatformAdmin: false }, id, input)).rejects.toMatchObject({ statusCode: 403 });
+      await expect(applyRehearsal({ ...admin, mfaVerifiedAt: new Date(0) }, id, input)).rejects.toMatchObject({ code: "FRESH_AUTH_REQUIRED" });
+      const pending = await service.propose(admin, { commandId: randomUUID(), design });
+      await expect(applyRehearsal(admin, pending.id, { ...input, designHash: pending.designHash })).rejects.toMatchObject({ code: "DESIGN_CHANGED" });
+      await expect(applyRehearsal(admin, id, { ...input, designHash: "0".repeat(64) })).rejects.toMatchObject({ code: "DESIGN_CHANGED" });
+      await PlatformSwitch.updateOne({ key: "SALES_ANALYTICS" }, { $set: { enabled: false, mode: "OFF" } });
+      await expect(applyRehearsal(admin, id, input)).rejects.toMatchObject({ code: "SERVICE_DISABLED" });
+    });
+
+    it.each(["review revoked", "owner revoked", "approval missing", "plan drift"])(
+      "does not assign a demo organization after %s", async defect => {
+        const { id, reviewer, assign } = await approvedRehearsal();
+        await fixtures(1);
+        if (defect === "approval missing") await AuditLog.collection.deleteOne({ action: "sales.experiment.reviewed" });
+        else if (defect === "plan drift") await SalesExperiment.collection.updateOne({ _id: new Types.ObjectId(id) }, { $set: { "plan.perArm": 900 } });
+        else await User.updateOne({ _id: defect === "review revoked" ? reviewer.userId : admin.userId }, { $set: { isPlatformAdmin: false } });
+        await expect(applyRehearsal(defect === "owner revoked" ? reviewer : admin, id, assign()))
+          .rejects.toMatchObject({ code: defect === "plan drift" ? "DESIGN_CHANGED" : "APPROVAL_UNAVAILABLE" });
+        expect(await AuditLog.countDocuments({ action: "sales.experiment.demo.assigned" })).toBe(0);
+      },
+    );
+
+    it("closes enrollment exactly at the design deadline without opening another window", async () => {
+      const { id, assign } = await approvedRehearsal();
+      await fixtures(2);
+      const state = await applyRehearsal(admin, id, assign());
+      if (!state?.closesAt) throw new Error("Missing rehearsal deadline");
+      try {
+        vi.setSystemTime(state.closesAt);
+        const actor = { ...admin, mfaVerifiedAt: new Date() };
+        await expect(applyRehearsal(actor, id, assign(1))).rejects.toMatchObject({ code: "REHEARSAL_CHANGED" });
+        expect((await service.designs(actor, {})).items[0]?.rehearsal?.closedReason).toBe("WINDOW_CLOSED");
+      } finally { vi.useRealTimers(); }
     });
 
     const started = new Date("2026-11-01T09:30:00Z");

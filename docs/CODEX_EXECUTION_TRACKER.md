@@ -1628,3 +1628,13 @@ Verified implementation `83a54a629a74981a3d0e116ec1056de114a62410` on remote mai
 [Quality 52559183396](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/52559183396) passed backend, frontend and Coolify images on the exact SHA.
 Next, verify assignment, exposure evidence and stopping controls under
 controlled conditions before final M5 acceptance.
+
+## 2026-12-31 · M5 assignment rehearsal
+
+[Implementation and verification report](completion-reports/2026-12-31-experiment-assignment-rehearsal.md)
+
+Independent review now precedes synthetic pair assignment in isolated
+development and test databases. Added transactional audit, replay and race
+protection, deadline and cap enforcement, and a confirmed terminal stop.
+No live exposure, customer contact, spending or deployment. M5 remains open
+for controlled exposure evidence, outcome reconciliation and acceptance.

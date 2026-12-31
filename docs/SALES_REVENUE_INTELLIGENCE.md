@@ -173,3 +173,23 @@ has different sample requirements.
 
 Verified assignment, actual exposure, consent at execution, attrition and
 stop enforcement require separate implementation and authorization.
+
+## Assignment rehearsal
+
+In Sales & Success → Revenue → A/B experiment designs, an independently
+approved comparison can be rehearsed in an isolated development or test
+database ending in `-demo` or `-test`. Use **Assign next demo** to place
+one active Platform BI fixture. The server selects the next eligible fixture
+by ID, draws the first arm of each pair randomly and fills the other arm
+second. A participant can appear only once per design. Operators see group
+counts, the slot limit and the deadline. They cannot choose a participant or arm.
+
+The first assignment opens the approved window of elapsed 24-hour days.
+Each read derives closure and each assignment enforces the exclusive deadline
+and the smaller of the planned sample or 200 slots. **Stop rehearsal** requires
+confirmation in the UI and is final. Exhaustion of available fixtures blocks
+another assignment. Reviewers must assess written safety criteria manually.
+
+These records are isolated QA evidence. They do not count toward a customer
+sample, demonstrate exposure or establish revenue, lift or a winner. Nothing
+is delivered to users. No Supervisor or contact workflow consumes these rows.

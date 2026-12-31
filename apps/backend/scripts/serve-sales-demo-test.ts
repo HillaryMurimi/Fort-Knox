@@ -11,6 +11,8 @@ import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
 import { createApp } from "../src/app.js";
 import { User } from "../src/database/models/User.js";
+import { Organization } from "../src/database/models/Organization.js";
+import { DEMO_DATASET } from "../src/modules/platform-control/platform-business.schemas.js";
 import { SubscriptionPlan } from "../src/database/models/SubscriptionPlan.js";
 import { PlatformBrief } from "../src/database/models/PlatformBrief.js";
 import { Role } from "../src/database/models/Role.js";
@@ -51,6 +53,16 @@ await User.create({
     "+254700009130",
   ),
 });
+await User.create({
+  phone: "+254700009177", email: "reviewer-browser@example.test", firstName: "Independent", lastName: "Reviewer",
+  isPlatformAdmin: true, passwordHash: await bcrypt.hash(process.env.PCC_SALES_TEST_PASSWORD, 10),
+  verifiedAt: new Date(), emailVerifiedAt: new Date(), phoneVerifiedAt: new Date(),
+  mfaContactsHash: contactsHash("reviewer-browser@example.test", "+254700009177"),
+});
+await Organization.insertMany([0, 1].map(i => ({
+  name: "Assignment fixture " + i, slug: "platform-bi-demo-" + i, status: "ACTIVE",
+  settings: { platformDemoDataset: DEMO_DATASET },
+})));
 for (const key of ["CONTROL", "FORT_KNOX"])
   await SubscriptionPlan.create({
     key,

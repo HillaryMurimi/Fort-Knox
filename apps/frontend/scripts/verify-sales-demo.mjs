@@ -45,6 +45,21 @@ async function deliveredCode(channel) {
   }
   throw new Error("Test delivery did not reach the private harness");
 }
+async function verifyDualChannel(page) {
+  const proof = page.getByRole('dialog', { name: 'Confirm administrator identity', exact: true });
+  await proof.waitFor();
+  deliveredCodes.delete('EMAIL'); deliveredCodes.delete('SMS');
+  await proof.getByLabel('Current password', { exact: true }).fill(password);
+  const stepUp = page.waitForResponse(r => r.url().endsWith('/auth/admin-mfa/step-up') && r.request().method() === 'POST');
+  await proof.getByRole('button', { name: 'Verify identity', exact: true }).click();
+  assert.ok((await stepUp).ok(), 'Administrator identity verification returned ' + (await stepUp).status());
+  await proof.getByLabel('Email verification code', { exact: true }).fill(await deliveredCode('EMAIL'));
+  await proof.getByRole('button', { name: 'Verify email', exact: true }).click();
+  await proof.getByLabel('SMS verification code', { exact: true }).fill(await deliveredCode('SMS'));
+  await proof.getByRole('button', { name: 'Complete identity verification', exact: true }).click();
+  await proof.getByRole('button', { name: 'Continue', exact: true }).click();
+}
+
 let mongo, browser, page, webState, forbiddenSalesSends = 0;
 const runtimeErrors = [];
 const apiPort = Number(process.env.PCC_SALES_TEST_API_PORT ?? 9016),
@@ -55,12 +70,18 @@ const apiPort = Number(process.env.PCC_SALES_TEST_API_PORT ?? 9016),
 // 300/minute IP budget. Share pacing across every browser identity; forward
 // original requests unchanged and keep every status/security assertion intact.
 let apiDispatch = Promise.resolve(), nextApiAt = 0;
+const authenticationTimes = [];
 async function pacedContext(options = {}) {
   const context = await browser.newContext(options);
   await context.route(`http://127.0.0.1:${apiPort}/**`, async route => {
     apiDispatch = apiDispatch.then(async () => {
+      // Both administrator sessions share the server's 30/minute auth budget.
+      const auth = new URL(route.request().url()).pathname.startsWith('/api/v1/auth/');
+      if (auth && authenticationTimes.length >= 27)
+        nextApiAt = Math.max(nextApiAt, authenticationTimes.shift() + 61000);
       const delay = Math.max(0, nextApiAt - performance.now());
       if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+      if (auth) authenticationTimes.push(performance.now());
       nextApiAt = performance.now() + 250; // At most 240/minute, leaving fixture headroom.
     });
     await apiDispatch;
@@ -327,16 +348,7 @@ try {
     await card.getByLabel('Review reason', { exact: true }).fill('Reviewed the exact campaign scope, content and limits.');
     await card.getByRole('button', { name: 'Apply reviewed action', exact: true }).click();
     if (action === 'APPROVE') {
-      const proof = page.getByRole('dialog', { name: 'Confirm administrator identity', exact: true });
-      await proof.waitFor();
-      deliveredCodes.delete('EMAIL'); deliveredCodes.delete('SMS');
-      await proof.getByLabel('Current password', { exact: true }).fill(password);
-      await proof.getByRole('button', { name: 'Verify identity', exact: true }).click();
-      await proof.getByLabel('Email verification code', { exact: true }).fill(await deliveredCode('EMAIL'));
-      await proof.getByRole('button', { name: 'Verify email', exact: true }).click();
-      await proof.getByLabel('SMS verification code', { exact: true }).fill(await deliveredCode('SMS'));
-      await proof.getByRole('button', { name: 'Complete identity verification', exact: true }).click();
-      await proof.getByRole('button', { name: 'Continue', exact: true }).click();
+      await verifyDualChannel(page);
       await card.getByRole('button', { name: 'Apply reviewed action', exact: true }).click();
     }
     await card.getByText(state, { exact: true }).waitFor();
@@ -362,6 +374,48 @@ try {
   await experimentPanel.getByText('686 organizations per group', { exact: true }).waitFor();
   await experimentPanel.getByText(/different platform administrator/).waitFor();
   assert.equal(await experimentPanel.getByRole('button', { name: 'Record decision' }).count(), 0);
+  assert.equal(await experimentPanel.getByRole('button', { name: 'Assign next demo' }).count(), 0);
+  const reviewerContext = await pacedContext({ viewport: { width: 390, height: 844 } });
+  try {
+    const reviewer = await reviewerContext.newPage();
+    reviewer.on('pageerror', error => { errors.push(error.message); runtimeErrors.push(error.message); });
+    await reviewer.goto(origin + '/login');
+    await reviewer.getByRole('tab', { name: 'Email + Password', exact: true }).click();
+    await reviewer.getByLabel('Email', { exact: true }).fill('reviewer-browser@example.test');
+    await reviewer.getByLabel('Password', { exact: true }).fill(password);
+    await reviewer.getByRole('button', { name: 'Continue', exact: true }).click();
+    deliveredCodes.delete('SMS');
+    await reviewer.getByRole('button', { name: 'Send SMS code' }).click();
+    await reviewer.getByLabel('SMS verification code').fill(await deliveredCode('SMS'));
+    await reviewer.getByRole('button', { name: 'Verify phone and sign in', exact: true }).click();
+    await reviewer.waitForURL(url => url.pathname !== '/login');
+    await reviewer.goto(origin + '/sales-success');
+    await reviewer.getByRole('button', { name: 'Revenue', exact: true }).click();
+    const designs = reviewer.getByRole('region', { name: 'A/B experiment designs' });
+    const summary = designs.locator('summary').getByText('Browser setup comparison', { exact: true });
+    await summary.click();
+    await designs.getByRole('combobox', { name: 'Decision', exact: true }).selectOption('APPROVED');
+    await designs.getByLabel(/Review reason/).fill('Checked assumptions and safety rules for the synthetic rehearsal.');
+    await designs.getByRole('checkbox').check();
+    const decide = designs.getByRole('button', { name: 'Record decision' });
+    await decide.click();
+    await verifyDualChannel(reviewer);
+    await decide.click();
+    await designs.getByText('Design decision recorded.').waitFor();
+    await decide.waitFor({ state: 'detached' });
+    await summary.click();
+    const rehearsal = designs.getByRole('region', { name: 'Assignment rehearsal' });
+    for (const count of [1, 2]) {
+      await rehearsal.getByRole('button', { name: 'Assign next demo' }).click();
+      await rehearsal.getByText(count + ' of 200 demo slots assigned').waitFor();
+    }
+    assert.deepEqual(await rehearsal.locator('dd').allTextContents(), ['1', '1']);
+    assert.ok(await reviewer.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'Assignment controls fit 390');
+    await rehearsal.getByRole('button', { name: 'Stop rehearsal' }).click();
+    await rehearsal.getByRole('button', { name: 'Confirm stop' }).click();
+    await rehearsal.getByText('An administrator stopped this rehearsal.').waitFor();
+    assert.equal(await rehearsal.getByRole('button', { name: 'Assign next demo' }).count(), 0);
+  } finally { await reviewerContext.close(); }
   await page.getByRole('button', { name: 'New target', exact: true }).click();
   await page.getByLabel('Target name', { exact: true }).fill('Browser verified collections');
   await page.getByLabel('Calendar period start (Nairobi)', { exact: true }).fill('2020-01-01');
@@ -1117,6 +1171,7 @@ try {
     JSON.stringify({
       status: "PASSED",
       journeys: [
+        'separate reviewer step-up, balanced synthetic assignment and terminal stop at 390px',
         'fixed-sample experiment proposal and independent review boundary',
         'verified revenue review: queued Job, retained source drill-down, exact-evidence internal approval and no outbound',
         'revenue target creation, exact stretch amounts, audited revision and unavailable historical MRR',

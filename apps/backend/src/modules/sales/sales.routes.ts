@@ -28,6 +28,7 @@ salesRouter.get('/success/revenue', asyncHandler(revenue.overview));
 salesRouter.get('/success/revenue/experiments', asyncHandler(revenue.designs));
 salesRouter.post('/success/revenue/experiments', asyncHandler(revenue.propose));
 salesRouter.post('/success/revenue/experiments/:experimentId/review', asyncHandler(revenue.reviewDesign));
+salesRouter.post('/success/revenue/experiments/:experimentId/rehearsal', asyncHandler(revenue.rehearse));
 salesRouter.get('/success/revenue/history', asyncHandler(revenue.historical));
 salesRouter.get('/success/revenue/attribution-reconciliation', asyncHandler(revenue.reconcileClaims));
 salesRouter.get('/success/revenue/movements', asyncHandler(revenue.movements));

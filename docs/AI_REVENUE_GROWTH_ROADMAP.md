@@ -132,3 +132,11 @@ now require an independent decision on the fixed design, per-group sample,
 assumptions and safety criteria. Next, verify assignment and exposure evidence
 under controlled conditions. No customer enrollment, communications or
 spending are authorized by design review. M5 acceptance remains open.
+
+## M5 controlled assignment
+
+[Assignment rehearsal](SALES_REVENUE_INTELLIGENCE.md#assignment-rehearsal)
+adds synthetic pair allocation and time, sample and manual stopping controls.
+Next, verify controlled exposure separately from assignment, reconcile
+outcomes against verified financial evidence and finish M5 acceptance.
+M6 Coolify staging readiness and any live experiment require separate decisions.
