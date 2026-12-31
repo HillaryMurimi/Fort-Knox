@@ -2,6 +2,16 @@
 
 Local verification completed 2026-12-31 13:24 Africa/Nairobi.
 
+## Hosted verification
+
+At 2026-12-31 13:32 Africa/Nairobi, remote main matched implementation
+[`07e941d0e85b1046419c7e6230e450ed58f40487`](https://github.com/HillaryMurimi/Fort-Knox/commit/07e941d0e85b1046419c7e6230e450ed58f40487).
+[Quality 52947657001](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/52947657001) passed on that exact SHA.
+
+- [backend](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/52947657001/job/163929154256) passed typecheck, lint, tests, E2E, build and release certification.
+- [frontend](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/52947657001/job/163929154025) passed typecheck, lint, tests, build and browser journeys.
+- [coolify-images](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/52947657001/job/163929154414) passed image builds and synthetic smoke tests without deployment.
+
 ## Outcome
 
 Sales & Success → Revenue → A/B experiment designs now lets an administrator
