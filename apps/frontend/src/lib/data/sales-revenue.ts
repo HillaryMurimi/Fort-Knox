@@ -138,7 +138,17 @@ export interface ExperimentDesign {
   stopCriteria: string;
 }
 export type DesignDecision = "APPROVED" | "REJECTED";
+export type DemoPreview = {
+  position: number;
+  arm: "A" | "B";
+  text: string;
+  challenge: string;
+  expiresAt: string;
+};
 export type DemoProgress = {
+  confirmedControl: number;
+  confirmedTreatment: number;
+  previewClosed: boolean;
   control: number;
   treatment: number;
   limit: number;
@@ -180,8 +190,10 @@ export const revenueClient = {
       method: "POST", body: JSON.stringify({ decision, designHash, reason }),
     }),
   rehearse: (id: string, designHash: string, command:
+    { action: "OPEN_PREVIEW"; position: number } |
+    { action: "CONFIRM_PREVIEW"; position: number; challenge: string; displayedText: string } |
     { action: "ASSIGN_NEXT"; commandId: string; expectedCount: number } | { action: "STOP" }) =>
-    api<DemoProgress>(`${base}/experiments/${id}/rehearsal`, {
+    api<DemoProgress & { preview?: DemoPreview }>(`${base}/experiments/${id}/rehearsal`, {
       method: "POST", body: JSON.stringify({ designHash, ...command }),
     }),
   reconcileClaims: (organizationId: string, after?: string) => {

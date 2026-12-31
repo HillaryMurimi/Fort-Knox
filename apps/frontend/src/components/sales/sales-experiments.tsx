@@ -1,11 +1,11 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { Alert, Button, StatusBadge } from "@/components/ui";
 import {
-  revenueClient, revenueMoney, type Currency, type DemoProgress, type ExperimentDesign, type ExperimentRecord,
+  revenueClient, revenueMoney, type Currency, type DemoPreview, type DemoProgress, type ExperimentDesign, type ExperimentRecord,
 } from "@/lib/data/sales-revenue";
 
 const field = "mt-1 block w-full min-w-0 rounded-lg border border-border bg-background p-2.5 text-sm";
@@ -84,6 +84,44 @@ const closure = {
   DEMO_LIMIT: "The demo limit was reached before the full sample.",
 };
 
+function VariantPreview({ preview, busy, dismiss, acknowledge }: {
+  preview: DemoPreview; busy: boolean; dismiss: () => void; acknowledge: (text: string) => void;
+}) {
+  const copy = useRef<HTMLParagraphElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const target = copy.current;
+    if (!target) return;
+    let inView = false;
+    // Keep the acknowledgement reachable when scrolling from long copy to the button.
+    const update = () => {
+      if (document.visibilityState !== "visible") setVisible(false);
+      else if (inView) setVisible(true);
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry) return;
+      inView = entry.intersectionRatio >= 0.95;
+      update();
+    }, { threshold: [0, 0.95] });
+    observer.observe(target);
+    document.addEventListener("visibilitychange", update);
+    target.scrollIntoView({ block: "nearest" });
+    return () => { observer.disconnect(); document.removeEventListener("visibilitychange", update); };
+  }, []);
+  return <section aria-label="Assigned variant" className="space-y-3 rounded-lg border border-border p-3">
+    <h5 className="font-medium">Demo slot {preview.position} · {preview.arm === "A" ? "Control" : "Treatment"}</h5>
+    <p ref={copy} className="whitespace-pre-wrap break-words rounded-lg bg-muted p-3 [overflow-wrap:anywhere]">{preview.text}</p>
+    <p className="text-xs text-muted-foreground">Review the full text before confirming. This preview expires at {new Date(preview.expiresAt).toUTCString()}.</p>
+    <div className="flex flex-wrap gap-2">
+      <Button type="button" disabled={busy || !visible} onClick={() => {
+        if (visible && document.visibilityState === "visible" && copy.current?.textContent)
+          acknowledge(copy.current.textContent);
+      }}>Confirm preview</Button>
+      <Button type="button" variant="outline" disabled={busy} onClick={dismiss}>Dismiss</Button>
+    </div>
+  </section>;
+}
+
 function AssignmentRehearsal({ item, progress }: { item: ExperimentRecord; progress: DemoProgress }) {
   const auth = useAuth(), cache = useQueryClient();
   const [busy, setBusy] = useState(false);
@@ -91,13 +129,24 @@ function AssignmentRehearsal({ item, progress }: { item: ExperimentRecord; progr
   const [error, setError] = useState("");
   const pending = useRef<{ count: number; id: string } | null>(null);
   const count = progress.control + progress.treatment;
-  async function act(stop: boolean) {
-    if (busy || progress.closedReason) return;
+  const [preview, setPreview] = useState<DemoPreview>();
+  const reviewed = progress.confirmedControl + progress.confirmedTreatment;
+  const canPreview = !progress.previewClosed && reviewed < count;
+  async function act(action: "STOP" | "ASSIGN_NEXT" | "OPEN_PREVIEW" | "CONFIRM_PREVIEW", displayedText?: string) {
+    if (busy || progress.previewClosed) return;
     setBusy(true);
     setError("");
     try {
-      if (stop) await revenueClient.rehearse(item._id, item.designHash, { action: "STOP" });
-      else {
+      if (action === "OPEN_PREVIEW") {
+        const result = await revenueClient.rehearse(item._id, item.designHash, { action, position: reviewed + 1 });
+        setPreview(result.preview);
+      } else if (action === "CONFIRM_PREVIEW" && preview && displayedText) {
+        await revenueClient.rehearse(item._id, item.designHash, {
+          action, position: preview.position, challenge: preview.challenge, displayedText,
+        });
+        setPreview(undefined);
+      } else if (action === "STOP") await revenueClient.rehearse(item._id, item.designHash, { action });
+      else if (action === "ASSIGN_NEXT") {
         if (pending.current?.count !== count) pending.current = { count, id: crypto.randomUUID() };
         await revenueClient.rehearse(item._id, item.designHash, {
           action: "ASSIGN_NEXT", expectedCount: count, commandId: pending.current.id,
@@ -112,7 +161,7 @@ function AssignmentRehearsal({ item, progress }: { item: ExperimentRecord; progr
   }
   return <section aria-label="Assignment rehearsal" className="space-y-3 rounded-xl border border-border p-4">
     <h4 className="font-medium">Assignment rehearsal · Demo only</h4>
-    <p className="text-muted-foreground">Uses synthetic organizations. No customer sees a variant. Counts show assignments only.</p>
+    <p className="text-muted-foreground">Synthetic organizations only. An administrator confirms each preview. No customer sees a variant.</p>
     <dl className={columns}>
       {([["A · Control", progress.control], ["B · Treatment", progress.treatment]] as const).map(([label, value]) =>
         <div key={label} className="rounded-lg bg-muted p-3">
@@ -121,16 +170,24 @@ function AssignmentRehearsal({ item, progress }: { item: ExperimentRecord; progr
         </div>)}
     </dl>
     <p role="status">{count} of {progress.limit} demo slots assigned</p>
-    {progress.closedReason ? <p>{closure[progress.closedReason]}</p> : <>
+    <p role="status">{reviewed} of {count} previews confirmed</p>
+    <p className="text-xs text-muted-foreground">Confirmed by group · Control {progress.confirmedControl} · Treatment {progress.confirmedTreatment}</p>
+    {progress.closedReason && <p>{closure[progress.closedReason]}</p>}
+    {progress.previewClosed && reviewed < count && <p>Preview window closed with {count - reviewed} unconfirmed.</p>}
+    {!progress.previewClosed && (!progress.closedReason || canPreview) && <>
       <p>{progress.closesAt ? "Window ends " + new Date(progress.closesAt).toUTCString()
         : "The first assignment starts the " + item.plan.design.enrollmentDays + "-day window."}</p>
-      {confirm && <p>Stopping is final. Previous assignments stay on record.</p>}
+      {canPreview && !confirm && (preview?.position === reviewed + 1
+        ? <VariantPreview key={preview.position} preview={preview} busy={busy} dismiss={() => setPreview(undefined)}
+            acknowledge={text => void act("CONFIRM_PREVIEW", text)} />
+        : <Button type="button" disabled={busy} onClick={() => void act("OPEN_PREVIEW")}>Open next preview</Button>)}
+      {confirm && <p>Stopping is final. Previous assignments and confirmations stay on record.</p>}
       <div className="flex flex-wrap gap-2">
         {confirm ? <>
-          <Button type="button" disabled={busy} onClick={() => void act(true)}>Confirm stop</Button>
+          <Button type="button" disabled={busy} onClick={() => void act("STOP")}>Confirm stop</Button>
           <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirm(false)}>Cancel</Button>
         </> : <>
-          <Button type="button" disabled={busy} onClick={() => void act(false)}>Assign next demo</Button>
+          {!progress.closedReason && <Button type="button" disabled={busy} onClick={() => void act("ASSIGN_NEXT")}>Assign next demo</Button>}
           <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirm(true)}>Stop rehearsal</Button>
         </>}
       </div>

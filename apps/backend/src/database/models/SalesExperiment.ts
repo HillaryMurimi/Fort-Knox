@@ -1,5 +1,13 @@
 import { model, Schema } from 'mongoose';
 
+const demoPreview = new Schema({
+  actorUserId: { type: Schema.Types.ObjectId, required: true },
+  issuedAt: { type: Date, required: true },
+  contentHash: { type: String, required: true },
+  proofHash: { type: String, required: true },
+  confirmedAt: Date,
+}, { _id: false, strict: 'throw' });
+
 // Bounded, synthetic assignments only. These records never grant customer access.
 const demoAssignment = new Schema({
   organizationId: { type: Schema.Types.ObjectId, required: true },
@@ -7,6 +15,7 @@ const demoAssignment = new Schema({
   commandId: { type: String, required: true },
   arm: { type: String, required: true, enum: ['A', 'B'] },
   assignedAt: { type: Date, required: true },
+  preview: demoPreview,
 }, { _id: false, strict: 'throw' });
 
 const schema = new Schema({

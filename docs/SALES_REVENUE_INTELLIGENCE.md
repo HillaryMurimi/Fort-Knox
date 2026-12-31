@@ -193,3 +193,25 @@ another assignment. Reviewers must assess written safety criteria manually.
 These records are isolated QA evidence. They do not count toward a customer
 sample, demonstrate exposure or establish revenue, lift or a winner. Nothing
 is delivered to users. No Supervisor or contact workflow consumes these rows.
+
+## Controlled variant previews
+
+After assignment, **Open next preview** in the Revenue rehearsal displays the
+approved description for the first unconfirmed synthetic slot. The screen
+shows its group and position. The operator can dismiss it without recording
+a confirmation. Opening a new preview for that slot replaces any pending
+challenge. The UI enables **Confirm preview** after at least 95% of the copy
+has entered the viewport in a visible tab. It submits the rendered text.
+The server checks exact content and a short-lived, session-bound challenge.
+
+The confirmation totals for control and treatment measure administrator
+acknowledgements in the demo. Assignment alone, opening, dismissing and
+retrying cannot increase these totals. A full assignment sample can still
+have outstanding previews. The approved deadline or manual stop blocks new
+previews and confirmations, preserving the counts already recorded.
+
+This is QA evidence of an authenticated acknowledgement. The server cannot
+prove human attention or trust browser visibility as independent evidence.
+No participant receives a treatment. Keep these records out of real exposure,
+conversion rates, MRR, causal estimates and Supervisor decisions. Live
+delivery would require separate permission, consent, execution and evidence.

@@ -140,3 +140,12 @@ adds synthetic pair allocation and time, sample and manual stopping controls.
 Next, verify controlled exposure separately from assignment, reconcile
 outcomes against verified financial evidence and finish M5 acceptance.
 M6 Coolify staging readiness and any live experiment require separate decisions.
+
+## M5 demo confirmation evidence
+
+[Controlled previews](SALES_REVENUE_INTELLIGENCE.md#controlled-variant-previews)
+separate assignment from an administrator's acknowledgement of the assigned
+copy. They supply QA evidence only. Next, test outcome reconciliation against
+verified activation and movement evidence while excluding synthetic receipts
+from live metrics. Preserve unknown outcomes for missing exposure or immature
+follow-up. Final M5 integration review precedes M6 Coolify staging readiness.

@@ -444,6 +444,101 @@ describe.skipIf(!process.env.RUN_E2E)(
       },
     );
 
+    async function previewFixture() {
+      const plan = await approvedRehearsal();
+      const demo = await fixtures(2);
+      const open = { action: "OPEN_PREVIEW", designHash: plan.designHash, position: 1 };
+      const send = (input: object) => request(app).post(plan.path).auth(token, { type: "bearer" }).send(input);
+      await send(open).expect(409);
+      await applyRehearsal(admin, plan.id, plan.assign());
+      await applyRehearsal(admin, plan.id, plan.assign(1));
+      await send({ ...open, position: 2 }).expect(409);
+      const response = await send(open).expect(200);
+      expect(response.body.data).toMatchObject({ confirmedControl: 0, confirmedTreatment: 0, previewClosed: false });
+      const { challenge, text, arm } = response.body.data.preview;
+      const saved = await SalesExperiment.findById(plan.id).lean().orFail();
+      expect(saved.demoAssignments?.[0]?.arm).toBe(arm);
+      expect(text).toBe(arm === "A" ? design.control : design.treatment);
+      expect(JSON.stringify(saved)).not.toContain(challenge);
+      const confirm = { ...open, action: "CONFIRM_PREVIEW", challenge, displayedText: text };
+      return { ...plan, demo, open, send, confirm, arm };
+    }
+
+    it("confirms the assigned text once per position without leaking the proof or creating customer activity", async () => {
+      const { id, send, confirm, open, arm, stop } = await previewFixture();
+      await send({ ...confirm, arm }).expect(400);
+      await send({ ...confirm, displayedText: "Incorrect checklist" }).expect(409);
+      await send({ ...confirm, position: 2 }).expect(409);
+      await send({ ...confirm, challenge: randomUUID() }).expect(409);
+      const [first, replay] = await Promise.all([send(confirm).expect(200), send(confirm).expect(200)]);
+      expect(first.body.data).toEqual(replay.body.data);
+      expect(first.body.data).toMatchObject({ confirmedControl: arm === "A" ? 1 : 0, confirmedTreatment: arm === "B" ? 1 : 0 });
+      expect(first.body.data.preview).toBeUndefined();
+      await send(open).expect(409);
+      const second = (await send({ ...open, position: 2 }).expect(200)).body.data.preview;
+      expect(second.arm).not.toBe(arm);
+      await send({ ...confirm, position: 2, challenge: second.challenge, displayedText: second.text }).expect(200);
+      await send(stop).expect(200);
+      expect((await send(confirm).expect(200)).body.data).toMatchObject({ previewClosed: true, confirmedControl: 1, confirmedTreatment: 1 });
+      const audits = await AuditLog.find({ resourceId: id, action: "sales.experiment.demo.preview_confirmed" }).lean();
+      expect(audits).toHaveLength(2);
+      expect(JSON.stringify(audits)).not.toContain(confirm.challenge);
+      expect(JSON.stringify(audits)).not.toContain(confirm.displayedText);
+      const list = await request(app).get(experimentPath).auth(token, { type: "bearer" }).expect(200);
+      expect(list.body.data.items[0].rehearsal).toMatchObject({ confirmedControl: 1, confirmedTreatment: 1 });
+      expect(list.text).not.toContain(confirm.challenge);
+      expect(list.text).not.toContain("proofHash");
+      for (const name of ["jobs", "salesmessages", "salescampaigns", "notifications", "salesattributions"])
+        expect(await mongoose.connection.collection(name).countDocuments()).toBe(0);
+    });
+
+    it("rejects cross-session, superseded and stopped preview receipts", async () => {
+      const { id, send, open, confirm, reviewer, stop } = await previewFixture();
+      for (const actor of [admin, reviewer])
+        await expect(applyRehearsal(actor, id, confirm)).rejects.toMatchObject({ code: "PREVIEW_CHANGED" });
+      const latest = (await send(open).expect(200)).body.data.preview;
+      await send(confirm).expect(409);
+      await send(stop).expect(200);
+      await send({ ...confirm, challenge: latest.challenge }).expect(409);
+      await send(open).expect(409);
+      expect(await AuditLog.countDocuments({ action: "sales.experiment.demo.preview_confirmed" })).toBe(0);
+    });
+
+    it("rejects a preview at its exact deadline even with renewed verification in the original session", async () => {
+      const { id, open, confirm, send } = await previewFixture();
+      const state = await applyRehearsal(admin, id, open);
+      if (!state || !("preview" in state)) throw new Error("Missing preview");
+      const { challenge, expiresAt } = state.preview;
+      try {
+        vi.setSystemTime(expiresAt);
+        await send(confirm).expect(401);
+        await expect(applyRehearsal({ ...admin, mfaVerifiedAt: new Date() }, id, { ...confirm, challenge }))
+          .rejects.toMatchObject({ code: "PREVIEW_CHANGED" });
+      } finally { vi.useRealTimers(); }
+      expect(await AuditLog.countDocuments({ action: "sales.experiment.demo.preview_confirmed" })).toBe(0);
+    });
+
+    it.each(["approval", "fixture", "tampered"])("fails closed on changed preview evidence or scope (%s)", async defect => {
+      const { id, demo, send, confirm } = await previewFixture();
+      if (defect === "approval") await AuditLog.collection.deleteOne({ action: "sales.experiment.reviewed" });
+      if (defect === "fixture") await Organization.collection.updateOne({ _id: demo.insertedIds[0] }, { $unset: { settings: 1 } });
+      if (defect === "tampered") {
+        await SalesExperiment.collection.updateOne({ _id: new Types.ObjectId(id) }, { $set: { "demoAssignments.0.preview.contentHash": "a".repeat(64) } });
+        expect((await service.designs(admin, {})).items[0]?.rehearsal).toBeNull();
+      }
+      await send(confirm).expect(409);
+      expect(await AuditLog.countDocuments({ action: "sales.experiment.demo.preview_confirmed" })).toBe(0);
+    });
+
+    it("rolls back a confirmation when the audit cannot commit", async () => {
+      const { id, send, confirm } = await previewFixture();
+      const audit = vi.spyOn(AuditService, "record").mockRejectedValueOnce(new Error("Controlled audit failure"));
+      try { await send(confirm).expect(500); } finally { audit.mockRestore(); }
+      const record = await SalesExperiment.findById(id).lean().orFail();
+      expect(record.demoAssignments?.[0]?.preview?.confirmedAt).toBeUndefined();
+      await send(confirm).expect(200);
+    });
+
     it("closes enrollment exactly at the design deadline without opening another window", async () => {
       const { id, assign } = await approvedRehearsal();
       await fixtures(2);

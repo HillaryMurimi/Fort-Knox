@@ -55,6 +55,11 @@ describe('synthetic assignment controls', () => {
     });
     expect(demoSummary(large.record, now)).toMatchObject({ limit: 200, closedReason: 'DEMO_LIMIT' });
   });
+  it('allows outstanding previews at the sample cap until the exact enrollment deadline', () => {
+    const { record } = approved(5000);
+    expect(demoSummary(record, now)).toMatchObject({ previewClosed: false, confirmedControl: 0, confirmedTreatment: 0 });
+    expect(demoSummary(record, new Date(now.getTime() + 86400000))).toMatchObject({ previewClosed: true });
+  });
   it('rejects duplicate, imbalanced and nonchronological assignment histories', () => {
     for (const defect of ['duplicate', 'imbalance', 'future', 'replay', 'invalidReview', 'earlyStop']) {
       const { record } = approved(5000);

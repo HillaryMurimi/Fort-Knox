@@ -105,10 +105,16 @@ describe("Revenue UI and exact financial presentation", () => {
     expect(render()).not.toContain("Record decision");
     item.status = "APPROVED";
     expect(render()).not.toContain("Assign next demo");
-    item.rehearsal = { control: 1, treatment: 1, limit: 200, closesAt: null, closedReason: null };
+    item.rehearsal = { control: 1, treatment: 1, confirmedControl: 1, confirmedTreatment: 0, previewClosed: false, limit: 200, closesAt: null, closedReason: null };
     expect(render()).toContain("Assign next demo");
     expect(render()).toContain("2 of 200 demo slots assigned");
+    expect(render()).toContain("Open next preview");
+    item.rehearsal.closedReason = "SAMPLE_REACHED";
+    expect(render()).toContain("Open next preview");
+    expect(render()).not.toContain("Assign next demo");
+    item.rehearsal.previewClosed = true;
     item.rehearsal.closedReason = "WINDOW_CLOSED";
+    expect(render()).not.toContain("Open next preview");
     expect(render()).toContain("The assignment window has closed");
     expect(render()).not.toContain("Assign next demo");
     item.rehearsal = null;

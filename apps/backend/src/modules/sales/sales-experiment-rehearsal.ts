@@ -1,4 +1,5 @@
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
+import type { ClientSession } from 'mongoose';
 import { env } from '../../config/env.js';
 import { AppError } from '../../core/errors/AppError.js';
 import { AuthorizationService } from '../../core/authorization/authorization.service.js';
@@ -38,6 +39,15 @@ export function nextArm(control: number, treatment: number): 'A' | 'B' {
   return control < treatment ? 'A' : 'B';
 }
 
+type Assignment = NonNullable<Record['demoAssignments']>[number];
+const previewLifetime = 5 * 60_000;
+
+function variant(entry: Assignment, plan: NonNullable<ReturnType<typeof approvedPlan>>, designHash: string) {
+  const text = entry.arm === 'A' ? plan.design.control : plan.design.treatment;
+  const contentHash = payloadHash([designHash, entry.organizationId, entry.commandId, entry.assignedAt, entry.arm, text]);
+  return { text, contentHash };
+}
+
 export function demoSummary(record: Record, now: Date) {
   const plan = approvedPlan(record);
   if (!plan) return null;
@@ -51,6 +61,7 @@ export function demoSummary(record: Record, now: Date) {
   const closesAt = start ? new Date(start.getTime() + plan.design.enrollmentDays * 86400000) : null;
   const seen = new Set<string>(), commands = new Set<string>();
   let control = 0, treatment = 0;
+  let confirmedControl = 0, confirmedTreatment = 0, lastPreview = 0;
   for (const entry of entries) {
     if (!(entry?.assignedAt instanceof Date)) return null;
     const time = entry.assignedAt.getTime();
@@ -64,14 +75,81 @@ export function demoSummary(record: Record, now: Date) {
     else if (entry.arm === 'B') treatment++;
     else return null;
     if (Math.abs(control - treatment) > 1) return null;
+    const preview = entry.preview;
+    if (preview != null) {
+      // Only the first outstanding slot can have an unconfirmed preview.
+      if (confirmedControl + confirmedTreatment !== control + treatment - 1 ||
+          !preview.actorUserId || !/^[a-f0-9]{64}$/.test(preview.proofHash) ||
+          preview.contentHash !== variant(entry, plan, record.designHash).contentHash ||
+          !(preview.issuedAt instanceof Date)) return null;
+      const issued = preview.issuedAt.getTime();
+      if (!Number.isFinite(issued) || issued < Math.max(time, lastPreview) ||
+          issued > now.getTime() || issued >= closesAt.getTime()) return null;
+      lastPreview = issued;
+      if (preview.confirmedAt !== undefined) {
+        if (!(preview.confirmedAt instanceof Date)) return null;
+        const confirmed = preview.confirmedAt.getTime();
+        if (!Number.isFinite(confirmed) || confirmed < issued || confirmed >= issued + previewLifetime ||
+            confirmed > now.getTime() || confirmed >= closesAt.getTime()) return null;
+        lastPreview = confirmed;
+        if (entry.arm === 'A') confirmedControl++;
+        else confirmedTreatment++;
+      }
+    }
   }
   const stop = record.demoStoppedAt;
   if (stop != null && (!(stop instanceof Date) || !Number.isFinite(stop.getTime()) ||
-      stop.getTime() < previous || stop > now)) return null;
+      stop.getTime() < Math.max(previous, lastPreview) || stop > now)) return null;
   const closedReason = record.demoStoppedAt ? 'STOPPED' : entries.length >= limit ?
     (limit === plan.perArm * 2 ? 'SAMPLE_REACHED' : 'DEMO_LIMIT') :
     closesAt && now >= closesAt ? 'WINDOW_CLOSED' : null;
-  return { control, treatment, limit, closesAt, closedReason };
+  // A full assignment sample still needs its last preview.
+  const previewClosed = Boolean(stop || (closesAt && now >= closesAt));
+  return { control, treatment, confirmedControl, confirmedTreatment, previewClosed, limit, closesAt, closedReason };
+}
+
+async function requireApproval(record: Record, session: ClientSession) {
+  if (!record.reviewedBy || !await experiments.currentOwner(record.requestedBy, session) ||
+      !await experiments.currentOwner(record.reviewedBy, session) ||
+      !await experiments.approval(record._id, record.reviewedBy, record.designHash, session))
+    throw new AppError(409, 'APPROVAL_UNAVAILABLE', 'Both active administrators and the original review are required');
+}
+
+type PreviewCommand = Extract<ReturnType<typeof rehearsalCommand.parse>, { action: 'OPEN_PREVIEW' | 'CONFIRM_PREVIEW' }>;
+async function previewVariant(auth: AuthenticatedUser, record: Record, input: PreviewCommand,
+  state: NonNullable<ReturnType<typeof demoSummary>>, session: ClientSession) {
+  const index = input.position - 1;
+  const entry = record.demoAssignments?.[index];
+  const plan = approvedPlan(record);
+  const conflict = () => new AppError(409, 'PREVIEW_CHANGED', 'Reload the rehearsal and open the next available preview');
+  if (!entry || !plan || !auth.sessionId || !state.closesAt) throw conflict();
+  const { text, contentHash } = variant(entry, plan, record.designHash);
+  const challenge = input.action === 'OPEN_PREVIEW' ? randomUUID() : input.challenge;
+  const proofHash = payloadHash([record._id, input.position, contentHash, auth.userId, auth.sessionId, challenge]);
+  const prior = entry.preview;
+  if (input.action === 'CONFIRM_PREVIEW') {
+    if (!prior || prior.proofHash !== proofHash || !prior.actorUserId.equals(auth.userId) ||
+        input.displayedText !== text) throw conflict();
+    if (prior.confirmedAt) return state;
+  }
+  if (state.previewClosed || index !== state.confirmedControl + state.confirmedTreatment) throw conflict();
+  await requireApproval(record, session);
+  if (!await experiments.activeDemo(entry.organizationId, session)) throw conflict();
+  const now = new Date();
+  const opening = input.action === 'OPEN_PREVIEW';
+  const issuedAt = opening ? now : prior?.issuedAt;
+  if (!issuedAt) throw conflict();
+  const expiresAt = new Date(Math.min(issuedAt.getTime() + previewLifetime, state.closesAt.getTime()));
+  if (now >= expiresAt) throw conflict();
+  const updated = await experiments.savePreview(record._id, input.designHash, index, entry.commandId, {
+    actorUserId: auth.userId, issuedAt, contentHash, proofHash, ...(!opening && { confirmedAt: now }),
+  }, session);
+  const summary = updated && demoSummary(updated, now);
+  if (!summary) throw conflict();
+  await AuditService.record({ actorUserId: auth.userId, resourceType: 'SalesExperiment', resourceId: record._id,
+    action: opening ? 'sales.experiment.demo.preview_opened' : 'sales.experiment.demo.preview_confirmed',
+    metadata: { designHash: record.designHash, position: input.position, arm: entry.arm, contentHash } }, session);
+  return opening ? { ...summary, preview: { position: input.position, arm: entry.arm, text, challenge, expiresAt } } : summary;
 }
 
 export async function applyRehearsal(auth: AuthenticatedUser, id: string, raw: unknown) {
@@ -97,6 +175,7 @@ export async function applyRehearsal(auth: AuthenticatedUser, id: string, raw: u
       return demoSummary(stopped, new Date());
     }
 
+    if (input.action !== 'ASSIGN_NEXT') return previewVariant(auth, record, input, state, session);
     const prior = entries.findIndex(entry => entry.commandId === input.commandId);
     if (prior >= 0) {
       if (prior !== input.expectedCount || !entries[prior]?.actorUserId.equals(auth.userId))
@@ -105,10 +184,7 @@ export async function applyRehearsal(auth: AuthenticatedUser, id: string, raw: u
     }
     if (input.expectedCount !== entries.length || state.closedReason)
       throw new AppError(409, 'REHEARSAL_CHANGED', 'Rehearsal closed or changed. Reload before assigning.');
-    if (!await experiments.currentOwner(record.requestedBy, session) ||
-        !await experiments.currentOwner(record.reviewedBy, session) ||
-        !await experiments.approval(record._id, record.reviewedBy, record.designHash, session))
-      throw new AppError(409, 'APPROVAL_UNAVAILABLE', 'Both active administrators and the original review are required');
+    await requireApproval(record, session);
     const fixture = await experiments.nextDemo(entries.map(entry => entry.organizationId), session);
     if (!fixture) throw new AppError(409, 'DEMO_EXHAUSTED', 'No more eligible demo organizations are available');
     const arm = nextArm(state.control, state.treatment);

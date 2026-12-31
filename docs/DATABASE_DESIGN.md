@@ -773,3 +773,16 @@ absence of a stop and unused organization and command IDs. Optional
 together in the existing sales transaction. Original plans remain immutable.
 No backfill, collection or index change is required. The existing experiment
 command index remains required for production design writes.
+
+## Demo preview evidence
+
+An optional embedded `preview` on each existing SalesExperiment demo
+assignment holds administrator ID, issue time, a content digest, a proof
+digest and optional confirmation time. The content binds the approved
+design, organization, assignment command and time, group and variant text.
+No raw challenge or session ID is stored in the preview. A new opening
+can replace only an unconfirmed preview. Each write checks the design,
+position, assignment command and absence of a manual stop. Confirmation
+also matches the pending proof digest. Audit and preview changes share a
+transaction. No new collection, index, backfill or migration is needed.
+Existing assignments start with zero confirmations.

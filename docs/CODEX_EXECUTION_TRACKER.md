@@ -1642,3 +1642,12 @@ for controlled exposure evidence, outcome reconciliation and acceptance.
 Verified implementation `07e941d0e85b1046419c7e6230e450ed58f40487` on remote main.
 [Quality 52947657001](https://github.com/HillaryMurimi/Fort-Knox/actions/runs/52947657001) passed backend, frontend and Coolify images on that exact SHA.
 Next, verify controlled exposure evidence separately from assignment.
+
+## 2026-12-31 · M5 controlled variant previews
+
+[Implementation and verification report](completion-reports/2026-12-31-controlled-variant-previews.md)
+
+The Revenue rehearsal now separates assignment, preview and confirmation
+with group totals, expiring session-bound challenges and transactional audit.
+No live participant exposure, customer contact, financial attribution or
+deployment. Next, verify outcome reconciliation and finish M5 acceptance.

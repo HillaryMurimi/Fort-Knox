@@ -35,8 +35,12 @@ export const reviewExperiment = z.object({
 }).strict();
 
 export const maxDemoSlots = 200;
+const position = z.number().int().min(1).max(maxDemoSlots);
 const designHash = z.string().regex(/^[a-f0-9]{64}$/);
 export const rehearsalCommand = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('OPEN_PREVIEW'), designHash, position }).strict(),
+  z.object({ action: z.literal('CONFIRM_PREVIEW'), designHash, position,
+    challenge: z.uuid(), displayedText: z.string().min(4).max(240) }).strict(),
   z.object({ action: z.literal('ASSIGN_NEXT'), designHash, commandId: z.uuid(),
     expectedCount: z.number().int().min(0).max(maxDemoSlots) }).strict(),
   z.object({ action: z.literal('STOP'), designHash }).strict(),

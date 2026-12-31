@@ -392,3 +392,15 @@ marked with the Platform BI demo dataset and matching `platform-bi-demo-<digits>
 are eligible. Requests cannot supply identities, arms or timestamps. API
 summaries omit assignment identities and command IDs. No delivery, customer
 state, billing, permissions or agent execution changes follow from rehearsal.
+
+## Controlled preview receipts
+
+The existing demo, platform administrator, fresh step-up and SALES_ANALYTICS
+checks protect both commands. Before a new opening or confirmation the
+server rechecks independent approval, active administrators and the active
+tagged fixture. A random challenge binds the experiment, slot, content,
+actor and session. Pending proofs expire at five minutes or the assignment
+deadline. No token, challenge, variant text or organization ID enters
+preview audit metadata. Only the opening response carries the challenge.
+A successful replay writes nothing. Presentation in the admin UI confers
+no contact permission, delivery evidence or financial authority.

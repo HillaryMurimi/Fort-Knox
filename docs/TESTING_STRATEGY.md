@@ -511,3 +511,14 @@ for competing commands, retries, audit rollback, revoked approval, platform
 scope, deadlines and final stop. The Sales browser journey uses separate
 administrator sessions, private test delivery and a 390px review window to
 approve, assign a pair and stop. Keep existing outbound prohibitions intact.
+
+## Demo preview coverage
+
+Revenue E2E covers ordered slots, server-selected copy, session and text
+mismatch, challenge supersession, parallel confirmations, revoked approval,
+lost fixture scope, malformed evidence, exact expiry, terminal stop, audit
+rollback and absence of outbound side effects. Test the preview deadline
+with fresh step-up separately from access token expiry. The 390px Sales
+journey dismisses a preview, verifies zero confirmations, reviews both
+texts, checks balanced totals and stops. The UI tests exercise the
+difference between a full sample and a closed preview window.

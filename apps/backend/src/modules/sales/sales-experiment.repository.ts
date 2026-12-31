@@ -6,6 +6,11 @@ import { SalesExperiment } from '../../database/models/SalesExperiment.js';
 import { User } from '../../database/models/User.js';
 import type { experimentPlan } from './sales-experiment.schemas.js';
 
+const demoScope = {
+  status: 'ACTIVE' as const, 'settings.platformDemoDataset': DEMO_DATASET,
+  slug: /^platform-bi-demo-[0-9]+$/,
+};
+
 export const experiments = {
   databaseName: () => mongoose.connection.name,
   approval: (id: Types.ObjectId, reviewer: Types.ObjectId, designHash: string, session: ClientSession) =>
@@ -13,9 +18,20 @@ export const experiments = {
       actorUserId: reviewer, 'metadata.decision': 'APPROVED', 'metadata.designHash': designHash }).session(session),
   nextDemo: (excluded: Types.ObjectId[], session: ClientSession) =>
     Organization.findOne({
-      _id: { $nin: excluded }, status: 'ACTIVE', 'settings.platformDemoDataset': DEMO_DATASET,
-      slug: /^platform-bi-demo-[0-9]+$/,
+      _id: { $nin: excluded }, ...demoScope,
     }).select('_id').sort({ _id: 1 }).session(session).lean(),
+  activeDemo: (id: Types.ObjectId, session: ClientSession) =>
+    Organization.exists({ _id: id, ...demoScope }).session(session),
+  savePreview: (id: Types.ObjectId, designHash: string, index: number, commandId: string,
+    preview: { actorUserId: Types.ObjectId; issuedAt: Date; contentHash: string; proofHash: string; confirmedAt?: Date },
+    session: ClientSession) => {
+    const path = 'demoAssignments.' + index;
+    return SalesExperiment.findOneAndUpdate({
+      _id: id, status: 'APPROVED', designHash, demoStoppedAt: null,
+      [path + '.commandId']: commandId, [path + '.preview.confirmedAt']: { $exists: false },
+      ...(preview.confirmedAt && { [path + '.preview.proofHash']: preview.proofHash }),
+    }, { $set: { [path + '.preview']: preview } }, { session, returnDocument: 'after', runValidators: true }).lean();
+  },
   assignDemo: (id: Types.ObjectId, designHash: string, count: number, entry: {
     actorUserId: Types.ObjectId; commandId: string; organizationId: Types.ObjectId; arm: 'A' | 'B'; assignedAt: Date;
   }, session: ClientSession) => SalesExperiment.findOneAndUpdate({

@@ -841,3 +841,23 @@ send only the action and hash. Both return aggregate progress. A retry with
 the same actor, command and original position returns current progress.
 Production denies the operation. Invalid input returns 400, missing design
 404 and stale evidence, exhausted fixtures or closed assignment 409.
+
+## Revenue demo preview commands
+
+The existing rehearsal POST accepts two additional strict commands with the
+approved `designHash` and one-based `position` (1–200). The server accepts
+only the earliest unconfirmed assignment for a new preview.
+
+- `OPEN_PREVIEW` returns progress plus `preview` containing `position`, `arm`,
+  `text`, `challenge` and `expiresAt`. Reopening supersedes a pending challenge.
+- `CONFIRM_PREVIEW` takes the original `challenge` UUID and exact
+  `displayedText`. It returns progress only. A matching completed retry in
+  the same verified session returns current totals without another write.
+
+List and command progress add `confirmedControl`, `confirmedTreatment` and
+`previewClosed`. The deadline and manual stop close previews. Sample and QA
+caps alone close assignment. The server rejects stale positions, mismatched
+text or session, revoked eligibility, superseded challenges and expired
+confirmations with 409 after authentication and authorization. A preview
+expires five minutes after opening or at the design deadline, whichever
+comes first. Access or step-up may expire earlier.

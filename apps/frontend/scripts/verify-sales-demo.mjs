@@ -410,10 +410,31 @@ try {
       await rehearsal.getByText(count + ' of 200 demo slots assigned').waitFor();
     }
     assert.deepEqual(await rehearsal.locator('dd').allTextContents(), ['1', '1']);
+    const view = rehearsal.getByRole('region', { name: 'Assigned variant' });
+    const previewNext = rehearsal.getByRole('button', { name: 'Open next preview' });
+    await previewNext.click();
+    await view.getByRole('button', { name: 'Dismiss' }).click();
+    await rehearsal.getByText('0 of 2 previews confirmed', { exact: true }).waitFor();
+    const seenVariants = [];
+    for (const position of [1, 2]) {
+      await previewNext.click();
+      const heading = await view.getByRole('heading').innerText();
+      assert.match(heading, new RegExp('^Demo slot ' + position + ' · (Control|Treatment)$'));
+      const text = heading.endsWith('Control') ? 'Full checklist' : 'Short checklist';
+      await view.getByText(text, { exact: true }).waitFor();
+      seenVariants.push(text);
+      assert.ok(await reviewer.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'Preview fits 390');
+      await view.getByRole('button', { name: 'Confirm preview' }).click();
+      await rehearsal.getByText(position + ' of 2 previews confirmed', { exact: true }).waitFor();
+    }
+    assert.deepEqual(seenVariants.sort(), ['Full checklist', 'Short checklist']);
+    assert.equal(await previewNext.count(), 0);
+    await rehearsal.getByText('Confirmed by group · Control 1 · Treatment 1').waitFor();
     assert.ok(await reviewer.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'Assignment controls fit 390');
     await rehearsal.getByRole('button', { name: 'Stop rehearsal' }).click();
     await rehearsal.getByRole('button', { name: 'Confirm stop' }).click();
     await rehearsal.getByText('An administrator stopped this rehearsal.').waitFor();
+    await rehearsal.getByText('2 of 2 previews confirmed', { exact: true }).waitFor();
     assert.equal(await rehearsal.getByRole('button', { name: 'Assign next demo' }).count(), 0);
   } finally { await reviewerContext.close(); }
   await page.getByRole('button', { name: 'New target', exact: true }).click();
@@ -1171,7 +1192,7 @@ try {
     JSON.stringify({
       status: "PASSED",
       journeys: [
-        'separate reviewer step-up, balanced synthetic assignment and terminal stop at 390px',
+        'separate reviewer step-up, balanced synthetic assignment, preview dismissal, confirmations and terminal stop at 390px',
         'fixed-sample experiment proposal and independent review boundary',
         'verified revenue review: queued Job, retained source drill-down, exact-evidence internal approval and no outbound',
         'revenue target creation, exact stretch amounts, audited revision and unavailable historical MRR',

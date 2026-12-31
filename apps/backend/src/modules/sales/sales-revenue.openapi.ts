@@ -9,9 +9,9 @@ const op = (summary: string, body?: z.ZodType, query?: z.ZodObject, target = fal
 });
 export const salesRevenuePaths = {
   '/sales/success/revenue/experiments/{experimentId}/rehearsal': { post: {
-    ...op('Assign the next synthetic organization or stop an assignment rehearsal', rehearsalCommand),
+    ...op('Assign a synthetic organization, preview its variant, confirm the preview or stop', rehearsalCommand),
     parameters: [{ in: 'path', name: 'experimentId', required: true, schema: { type: 'string', pattern: '^[a-fA-F0-9]{24}$' } }],
-    description: 'Development/test only with a database ending -demo or -test. Requires fresh platform administrator verification and SALES_ANALYTICS. Returns control, treatment, limit, closesAt and closedReason. No customer enrollment or exposure. Production always denies this operation.',
+    description: 'Development/test only with a database ending -demo or -test. Requires fresh platform administrator verification and SALES_ANALYTICS. Returns assignment counts, confirmedControl, confirmedTreatment, previewClosed, limit, closesAt and closedReason. OPEN_PREVIEW also returns preview with position, arm, text, challenge and expiresAt. Confirm the displayed text in the same session within five minutes and before closure. No customer enrollment or exposure. Production always denies this operation.',
   } },
   '/sales/success/revenue/experiments': {
     get: { ...op('List platform experiment designs', undefined, revenueTargetPageSchema),
